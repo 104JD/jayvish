@@ -1,0 +1,676 @@
+<!doctype html>
+<html lang="en-IN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0f172a">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>Jayvis 4U</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22><circle cx=%2212%22 cy=%2212%22 r=%2212%22 fill=%22%2338bdf8%22/><rect x=%229%22 y=%225%22 width=%226%22 height=%2210%22 rx=%223%22 fill=%22%23082f49%22/></svg>">
+<style>
+  :root { --bg:#0f172a; --card:#1e293b; --text:#f1f5f9; --muted:#94a3b8; --accent:#38bdf8; --rec:#ef4444; --ok:#22c55e; --err:#f87171; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--text); font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans Devanagari", sans-serif; min-height:100vh; }
+  main { max-width: 640px; margin: 0 auto; padding: 20px 16px 40px; display:flex; flex-direction:column; align-items:center; gap:18px; }
+  header { width:100%; display:flex; justify-content:space-between; align-items:center; }
+  h1 { font-size: 1.8rem; margin:0; letter-spacing:.5px; }
+  h1 small { display:block; font-size:.85rem; color:var(--muted); font-weight:400; letter-spacing:0; }
+  .lang { display:flex; border:1px solid #334155; border-radius:999px; overflow:hidden; }
+  .lang button { background:transparent; color:var(--muted); border:0; padding:8px 11px; font-size:.92rem; cursor:pointer; }
+  .lang button[aria-pressed="true"] { background:var(--accent); color:#082f49; font-weight:600; }
+  #mic { width: 168px; height:168px; border-radius:50%; border:0; background:var(--accent); color:#082f49; cursor:pointer;
+         display:flex; align-items:center; justify-content:center; box-shadow:0 10px 30px rgba(56,189,248,.35); transition: transform .1s; margin-top:8px; }
+  #mic:active { transform: scale(.96); }
+  #mic svg { width:76px; height:76px; }
+  #mic.listening { background:var(--rec); color:#fff; animation: pulse 1.2s infinite; }
+  #mic.listening.armed, #mic.listening.hf { background:var(--accent); color:#082f49; animation:none; }
+  @keyframes pulse { 0%{box-shadow:0 0 0 0 rgba(239,68,68,.6);} 100%{box-shadow:0 0 0 28px rgba(239,68,68,0);} }
+  #mic:disabled { opacity:.45; cursor:not-allowed; box-shadow:none; }
+  #status { min-height:1.4em; color:var(--muted); text-align:center; font-size:1.05rem; }
+  #heard { color:var(--accent); font-style:italic; }
+  form { width:100%; display:flex; gap:8px; }
+  #cmd { flex:1; min-width:0; padding:14px; font-size:1.05rem; border-radius:12px; border:1px solid #334155; background:var(--card); color:var(--text); }
+  #send { padding:0 18px; font-size:1.05rem; border-radius:12px; border:0; background:#334155; color:var(--text); cursor:pointer; }
+  .row { width:100%; display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; color:var(--muted); font-size:.95rem; }
+  .row label { display:flex; align-items:center; gap:6px; cursor:pointer; }
+  .handsfree { background:#162033; border-radius:12px; padding:10px 12px; }
+  .hf { font-size:.85rem; color:var(--accent); }
+  #mic.armed { box-shadow:0 0 0 6px rgba(34,197,94,.35), 0 10px 30px rgba(56,189,248,.35); }
+  #mic.awake { background:#22c55e; color:#052e16; }
+  .small { background:#334155; color:var(--text); border:0; border-radius:8px; padding:6px 12px; cursor:pointer; }
+  #result { width:100%; background:var(--card); border-radius:14px; padding:16px; min-height:90px; white-space:pre-wrap; word-break:break-word; font-size:1.05rem; line-height:1.5; }
+  #result.empty { color:var(--muted); }
+  #result.error { border-left:4px solid var(--err); }
+  #result.ok { border-left:4px solid var(--ok); }
+  .route { display:block; color:var(--muted); font-size:.8rem; margin-bottom:6px; }
+  #history { width:100%; list-style:none; padding:0; margin:0; color:var(--muted); font-size:.9rem; }
+  #history li { padding:6px 0; border-bottom:1px solid #1e293b; cursor:pointer; }
+  #note { color:var(--muted); font-size:.8rem; text-align:center; }
+  #confirm { width:100%; background:#172554; border:2px solid var(--accent); border-radius:14px; padding:14px; display:none; }
+  #confirm.show { display:block; }
+  #confirm h2 { margin:0 0 8px; font-size:1rem; color:var(--accent); }
+  #draft { white-space:pre-wrap; background:#0b1225; border-radius:10px; padding:10px; margin:0 0 10px; font-size:.98rem; }
+  .btns { display:flex; gap:8px; flex-wrap:wrap; }
+  .btns button, #openLink { border:0; border-radius:10px; padding:12px 16px; font-size:1rem; cursor:pointer; }
+  #yes { background:var(--ok); color:#052e16; font-weight:700; } #no { background:#475569; color:#fff; } #alt { background:#334155; color:#fff; }
+  #openLink { display:none; background:var(--accent); color:#082f49; font-weight:700; text-decoration:none; text-align:center; width:100%; }
+  #openLink.show { display:block; }
+  details { width:100%; background:var(--card); border-radius:14px; padding:10px 14px; }
+  details summary { cursor:pointer; color:var(--muted); }
+  details label { display:block; margin:10px 0 4px; font-size:.9rem; color:var(--muted); }
+  details input, details select, details textarea { width:100%; padding:10px; border-radius:8px; border:1px solid #334155; background:#0b1225; color:var(--text); font-size:.95rem; }
+  details textarea { min-height:80px; }
+  .tier { font-size:.75rem; color:var(--muted); }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>Jayvis 4U<small>Your talking hub</small></h1>
+    <div class="lang" role="group" aria-label="Speech language">
+      <button type="button" data-lang="hinglish" aria-pressed="true">Hinglish</button>
+      <button type="button" data-lang="en-IN" aria-pressed="false">English</button>
+      <button type="button" data-lang="hi-IN" aria-pressed="false">हिन्दी</button>
+    </div>
+  </header>
+
+  <button id="mic" type="button" aria-label="Tap and speak">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <rect x="9" y="2" width="6" height="12" rx="3" fill="currentColor" stroke="none"/>
+      <path d="M5 10a7 7 0 0 0 14 0"/><path d="M12 17v4"/><path d="M8 21h8"/>
+    </svg>
+  </button>
+  <div id="status" role="status" aria-live="polite">Mic dabao aur bolo</div>
+  <div id="heard"></div>
+
+  <div class="row handsfree">
+    <label><input id="handsfree" type="checkbox" checked> <span id="lblHandsfree">Hands-free: "Jayvish" bolo</span></label>
+    <span id="hfState" class="hf"></span>
+  </div>
+
+  <form id="form" autocomplete="off">
+    <input id="cmd" type="text" placeholder="Ya type karo, jaise: mera next class kya hai" aria-label="Type a command">
+    <button id="send" type="submit">Send</button>
+  </form>
+
+  <div class="row">
+    <label><input id="speak" type="checkbox" checked> <span id="lblSpeak">Answer bolkar sunao</span></label>
+    <button id="replay" class="small" type="button">Phir suno</button>
+    <button id="stopSpeak" class="small" type="button">Awaaz roko</button>
+  </div>
+
+  <div id="result" class="empty" aria-live="polite">Aapka answer yahan dikhega.</div>
+
+  <section id="confirm" aria-live="assertive">
+    <h2>Pehle check kijiye — bhejun?</h2>
+    <div id="draft"></div>
+    <div class="btns">
+      <button id="yes" type="button">Haan, aage badho</button>
+      <button id="no" type="button">Nahi, cancel</button>
+      <button id="alt" type="button" hidden>Sirf draft rakho</button>
+    </div>
+  </section>
+  <a id="openLink" href="#" target="_blank" rel="noopener">Kholo</a>
+
+  <details id="chatBox">
+    <summary>WhatsApp chat paste karo (padhkar sunane ke liye)</summary>
+    <label for="chatText">WhatsApp mein messages select karke Copy karo, ya Export chat ka text yahan paste karo</label>
+    <textarea id="chatText" placeholder="16/12/26, 9:05 am - Riya: Ma'am notes bhej dijiye"></textarea>
+    <button id="chatSave" class="small" type="button">Save chat</button>
+  </details>
+
+  <details id="settings">
+    <summary>Settings (ek baar)</summary>
+    <label for="sBackend">Google backend URL (SETUP.md step 2)</label>
+    <input id="sBackend" placeholder="https://script.google.com/macros/s/.../exec">
+    <label for="sToken">Backend token</label>
+    <input id="sToken" placeholder="setup() wala token">
+    <label for="sContacts">Contacts: ek line mein naam, phone, email</label>
+    <textarea id="sContacts" placeholder="Riya, 9876543210, riya@example.com"></textarea>
+    <label for="sProvider">Mushkil sawaalon ke liye free model (optional)</label>
+    <select id="sProvider"><option value="">Koi nahi (₹0, Google search khulega)</option><option value="gemini">Google Gemini (free key)</option><option value="groq">Groq (free key)</option></select>
+    <label for="sKey">API key (sirf is phone par save hoti hai)</label>
+    <input id="sKey" type="password" placeholder="optional">
+    <label for="sModel">Model name (optional)</label>
+    <input id="sModel" placeholder="gemini-flash-latest">
+    <label for="sLocal">Apna local model URL, jaise Ollama (optional)</label>
+    <input id="sLocal" placeholder="http://192.168.1.5:11434">
+    <label for="sVoice">Awaaz</label>
+    <select id="sVoice"><option value="male">Male</option><option value="female">Female</option></select>
+    <p><button id="sSave" class="small" type="button">Save</button> <span id="sMsg" class="tier"></span></p>
+  </details>
+  <ul id="history" aria-label="Recent commands"></ul>
+  <p id="note">Runs locally on this device. Speech recognition uses the browser's built-in service.</p>
+</main>
+
+<script src="./wakeword.js"></script>
+<script src="./hinglish.js"></script>
+<script src="./schedule.js"></script>
+<script src="./intents.js"></script>
+<script src="./actions.js"></script>
+<script src="./brain.js"></script>
+<script src="./voice.js"></script>
+<script src="./engine.js"></script>
+<script>
+(function () {
+  "use strict";
+  var $ = function (id) { return document.getElementById(id); };
+  var mic = $("mic"), statusEl = $("status"), heard = $("heard"), cmd = $("cmd"),
+      result = $("result"), historyEl = $("history"), speakBox = $("speak");
+
+  // Modes: "hinglish" (default), "en-IN", "hi-IN".
+  // Hinglish listens with en-IN: Chrome then writes Hindi words in Roman script
+  // ("mera next class kya hai"), which the parser reads. hi-IN returns Devanagari,
+  // which the server transliterates ("मेरा" -> "mera").
+  var MODES = {
+    "hinglish": { rec: "en-IN", html: "en-IN" },
+    "en-IN":    { rec: "en-IN", html: "en-IN" },
+    "hi-IN":    { rec: "hi-IN", html: "hi" }
+  };
+  var saved = localStorage.getItem("jayvish.lang");
+  var lang = MODES[saved] ? saved : "hinglish";
+  var UI = {
+    "hinglish": {
+      idle: "Mic dabao aur bolo", working: "Ho raha hai…", done: "Ho gaya. Dobara bolne ke liye mic dabao.", doneHf: "Ho gaya. Phir se \"Jayvish\" boliye.",
+      again: "Mic dabao aur phir try karo.", listening: "Sun raha hoon… boliye", conn: "Connection problem",
+      placeholder: "Ya type karo, jaise: mera next class kya hai", empty: "Aapka answer yahan dikhega.",
+      speak: "Answer bolkar sunao", replay: "Phir suno", stop: "Awaaz roko",
+      handsfree: "Hands-free: \"Jayvish\" bolo", hfWaiting: "Sun raha hoon — \"Jayvish\" boliye",
+      hfAwake: "Haan ji? Boliye…", hfTap: "Hands-free shuru karne ke liye mic dabao",
+      hfOff: "",
+      nospeech: "Kuch sunai nahi diya. Mic dabao aur phir bolo.",
+      unsupported: "Is browser mein voice input nahi chalta. Chrome use karo, ya neeche type karo.",
+      insecure: "Mic sirf localhost ya HTTPS par chalta hai. Isi device par http://127.0.0.1 kholo, ya neeche type karo.",
+      errors: {
+        "not-allowed": "Mic ki permission nahi mili. Chrome ki site settings mein mic allow karo, ya neeche type karo.",
+        "service-not-allowed": "Is browser mein speech recognition band hai. Neeche type karo.",
+        "no-speech": "Kuch sunai nahi diya. Mic dabao aur phir bolo.",
+        "audio-capture": "Mic nahi mila. Neeche type karo.",
+        "network": "Chrome mein speech recognition ke liye internet chahiye. Neeche type karo.",
+        "aborted": "Sunna ruk gaya.",
+        "language-not-supported": "Ye language browser ke speech recognition mein supported nahi hai."
+      }
+    },
+    "en-IN": {
+      idle: "Tap the mic and speak", working: "Working…", done: "Done. Tap the mic to speak again.", doneHf: "Done. Say \"Jayvish\" again.",
+      again: "Tap the mic to try again.", listening: "Listening… speak now", conn: "Connection problem",
+      placeholder: "Or type a command, e.g. echo hello", empty: "Your answer will appear here.",
+      speak: "Read answers aloud", replay: "Replay", stop: "Stop voice",
+      handsfree: "Hands-free: say \"Jayvish\"", hfWaiting: "Listening for \"Jayvish\"",
+      hfAwake: "Yes? Say your command…", hfTap: "Tap the mic once to start hands-free", hfOff: "",
+      nospeech: "I didn't hear anything. Tap the mic and try again.",
+      unsupported: "Voice input isn't supported in this browser. Use Chrome, or type below.",
+      insecure: "The mic only works on localhost or HTTPS. Open http://127.0.0.1 on this device, or type below.",
+      errors: null
+    }
+  };
+  UI["hi-IN"] = {
+    idle: "माइक दबाइए और बोलिए", working: "हो रहा है…", done: "हो गया। फिर बोलने के लिए माइक दबाइए।", doneHf: "हो गया। फिर से \"जयविश\" बोलिए।",
+    again: "माइक दबाइए और फिर कोशिश कीजिए।", listening: "सुन रहा हूँ… बोलिए", conn: "कनेक्शन में दिक्कत",
+    placeholder: "या टाइप कीजिए, जैसे: मेरा next class क्या है", empty: "आपका जवाब यहाँ दिखेगा।",
+    speak: "जवाब बोलकर सुनाओ", replay: "फिर सुनो", stop: "आवाज़ रोको",
+    handsfree: "Hands-free: \"जयविश\" बोलिए", hfWaiting: "सुन रहा हूँ — \"जयविश\" बोलिए",
+    hfAwake: "हाँ जी? बोलिए…", hfTap: "Hands-free शुरू करने के लिए माइक दबाइए", hfOff: "",
+    nospeech: "कुछ सुनाई नहीं दिया। माइक दबाइए और फिर बोलिए।",
+    unsupported: "इस ब्राउज़र में voice input नहीं चलता। Chrome इस्तेमाल कीजिए, या नीचे टाइप कीजिए।",
+    insecure: "माइक सिर्फ़ localhost या HTTPS पर चलता है। इसी device पर http://127.0.0.1 खोलिए, या नीचे टाइप कीजिए।",
+    errors: {
+      "not-allowed": "माइक की permission नहीं मिली। Chrome की site settings में माइक allow कीजिए, या नीचे टाइप कीजिए।",
+      "service-not-allowed": "इस ब्राउज़र में speech recognition बंद है। नीचे टाइप कीजिए।",
+      "no-speech": "कुछ सुनाई नहीं दिया। माइक दबाइए और फिर बोलिए।",
+      "audio-capture": "माइक नहीं मिला। नीचे टाइप कीजिए।",
+      "network": "Chrome में speech recognition के लिए internet चाहिए। नीचे टाइप कीजिए।",
+      "aborted": "सुनना रुक गया।",
+      "language-not-supported": "यह भाषा browser के speech recognition में supported नहीं है।"
+    }
+  };
+  function t(key) { return UI[lang][key]; }
+  var micBlocked = null;   // "unsupported" | "insecure" | null
+  var lastStatus = "idle";
+  function setStatus(key) { lastStatus = key; statusEl.textContent = t(key); }
+  speakBox.checked = localStorage.getItem("jayvish.speak") !== "0";
+  var lastSpoken = "";
+  var history = [];
+
+  function setLang(l) {
+    lang = MODES[l] ? l : "hinglish"; localStorage.setItem("jayvish.lang", lang);
+    document.documentElement.lang = MODES[lang].html;
+    document.querySelectorAll(".lang button").forEach(function (b) {
+      b.setAttribute("aria-pressed", String(b.dataset.lang === lang));
+    });
+    if (rec) rec.lang = MODES[lang].rec;
+    cmd.placeholder = t("placeholder");
+    $("lblSpeak").textContent = t("speak");
+    $("replay").textContent = t("replay");
+    $("stopSpeak").textContent = t("stop");
+    $("lblHandsfree").textContent = t("handsfree");
+    if (typeof updateHfState === "function") updateHfState();
+    if (result.classList.contains("empty")) result.textContent = t("empty");
+    if (micBlocked) statusEl.textContent = t(micBlocked);
+    else if (["idle", "done", "doneHf", "again", "nospeech", "conn"].indexOf(lastStatus) >= 0) statusEl.textContent = t(lastStatus);
+    else if (lastStatus === "hfWaiting") statusEl.textContent = t("hfWaiting");
+    else if (lastStatus === "awake" && awake) statusEl.textContent = t("hfAwake");
+  }
+  document.querySelectorAll(".lang button").forEach(function (b) {
+    b.addEventListener("click", function () { setLang(b.dataset.lang); });
+  });
+  speakBox.addEventListener("change", function () { localStorage.setItem("jayvish.speak", speakBox.checked ? "1" : "0"); if (!speakBox.checked) stopSpeaking(); });
+
+  // ---- text to speech -------------------------------------------------
+  var synth = window.speechSynthesis || null;
+  var voices = [];
+  function loadVoices() { if (synth) voices = synth.getVoices() || []; }
+  if (synth) { loadVoices(); synth.addEventListener ? synth.addEventListener("voiceschanged", loadVoices) : (synth.onvoiceschanged = loadVoices); }
+
+  function pickVoice(wantLang) {
+    loadVoices();
+    return window.JayvishVoice ? window.JayvishVoice.pickVoice(voices, wantLang, (settings().voice || "male")) : null;
+  }
+
+  function speak(text) {
+    if (!synth || !text) return;
+    lastSpoken = text;
+    synth.cancel();
+    var u = new SpeechSynthesisUtterance(text);
+    var v = pickVoice(lang);
+    if (v) { u.voice = v; u.lang = v.lang; } else { u.lang = MODES[lang].rec; }
+    u.rate = 1; u.pitch = 0.9;
+    synth.speak(u);
+  }
+  function stopSpeaking() { if (synth) synth.cancel(); }
+  $("replay").addEventListener("click", function () { speak(lastSpoken); });
+  $("stopSpeak").addEventListener("click", stopSpeaking);
+
+  // ---- commands -------------------------------------------------------
+  function show(text, cls, route) {
+    result.className = cls || "";
+    result.textContent = "";
+    if (route) { var s = document.createElement("span"); s.className = "route"; s.textContent = route; result.appendChild(s); }
+    result.appendChild(document.createTextNode(text));
+  }
+
+  function addHistory(c) {
+    history.unshift(c); history = history.slice(0, 5);
+    historyEl.textContent = "";
+    history.forEach(function (h) {
+      var li = document.createElement("li"); li.textContent = "↻ " + h;
+      li.addEventListener("click", function () { cmd.value = h; run(h); });
+      historyEl.appendChild(li);
+    });
+  }
+
+  function pauseForAnswer() {
+    busy = true;
+    if (rec && listening) { try { rec.abort(); } catch (e) {} }
+  }
+  function resumeAfterAnswer(expectReply) {
+    var wait = 400;
+    var check = function () {
+      if (synth && synth.speaking) { setTimeout(check, 300); return; }
+      busy = false;
+      if (expectReply && handsfree) setAwake(true);   // "haan" / "nahi" without saying Jayvish again
+      if (handsfree && wantListening) scheduleRestart(wait);
+      updateHfState();
+    };
+    setTimeout(check, 300);
+  }
+
+  // ---- settings + engine ----------------------------------------------
+  function settings() { try { return JSON.parse(localStorage.getItem("jayvish.settings") || "{}"); } catch (e) { return {}; } }
+  function parseContacts(text) {
+    var out = {};
+    String(text || "").split(/\n/).forEach(function (line) {
+      var parts = line.split(",").map(function (x) { return x.trim(); });
+      if (!parts[0]) return;
+      var c = {};
+      parts.slice(1).forEach(function (x) { if (/@/.test(x)) c.email = x; else if (/\d{6,}/.test(x.replace(/\D/g, ""))) c.phone = x; });
+      out[parts[0].toLowerCase()] = c;
+    });
+    return out;
+  }
+  var store = {
+    get: function (k) {
+      if (k === "contacts") return parseContacts(settings().contacts);
+      if (k === "voiceGender") return settings().voice;
+      try { return JSON.parse(localStorage.getItem("jayvish." + k)); } catch (e) { return localStorage.getItem("jayvish." + k); }
+    },
+    set: function (k, v) {
+      if (k === "voiceGender") { var st = settings(); st.voice = v; localStorage.setItem("jayvish.settings", JSON.stringify(st)); return; }
+      localStorage.setItem("jayvish." + k, JSON.stringify(v));
+    }
+  };
+  var platform = /android/i.test(navigator.userAgent) ? "android" : /iphone|ipad|macintosh/i.test(navigator.userAgent) && "ontouchend" in document ? "ios" : "other";
+  var engine = null;
+  function makeEngine() {
+    var st = settings();
+    var cfg = { cloudProvider: st.provider, cloudKey: st.key, cloudModel: st.model, localUrl: st.local };
+    engine = JayvishEngine.createEngine({
+      backend: st.backend && st.token ? JayvishActions.makeBackend(st.backend, st.token) : null,
+      storage: store, platform: platform, faculty: "ZJD",
+      caps: JayvishBrain.capabilities(cfg),
+      ask: function (tier, q) { return JayvishBrain.ask(tier, q, cfg); }
+    });
+  }
+  makeEngine();
+
+  var confirmBox = $("confirm"), draftEl = $("draft"), openLink = $("openLink"), altBtn = $("alt");
+  function showConfirm(r) {
+    if (!r || !r.pending || r.pending.kind === "whatsapp.need_text") { confirmBox.classList.remove("show"); return; }
+    var d = r.draft || {};
+    draftEl.textContent = (d.to ? "To: " + d.to + "\n" : "") + (d.subject ? "Subject: " + d.subject + "\n\n" : "") + (d.body || r.pending.summary);
+    altBtn.hidden = !r.pending.alt;
+    confirmBox.classList.add("show");
+  }
+  function openUrl(url) {
+    if (!url) { openLink.classList.remove("show"); return; }
+    openLink.href = url; openLink.classList.add("show");
+    openLink.textContent = /wa\.me|whatsapp/.test(url) ? "WhatsApp kholo" : /linkedin/.test(url) ? "LinkedIn kholo" : /groww/.test(url) ? "Groww kholo" : /^mailto/.test(url) ? "Mail kholo" : "Kholo";
+    try {
+      if (/^(intent|whatsapp|mailto):/.test(url)) window.location.href = url; else window.open(url, "_blank", "noopener");
+    } catch (e) { /* the button stays for one tap */ }
+  }
+
+  function finish(command, r) {
+    var text = r.say || "";
+    var tier = r.tier ? " · " + r.tier : "";
+    show(text || "…", r.error ? "error" : "ok", (r.intent || "") + tier);
+    showConfirm(r);
+    openUrl(r.open);
+    if (r.voiceChanged) { var st = settings(); st.voice = store.get("voiceGender"); }
+    if (r.langChanged) setLang(r.langChanged);
+    if (r.stop) stopSpeaking();
+    if (command) addHistory(command);
+    setStatus(handsfree ? "doneHf" : "done");
+    if (speakBox.checked && text) speak(text);
+    resumeAfterAnswer(!!(r.pending));
+  }
+
+  function run(command) {
+    command = (command || "").trim();
+    if (!command) return Promise.resolve();
+    pauseForAnswer();
+    setStatus("working");
+    return engine.handle(command, { wake: false }).then(function (r) {
+      var local = /^(127\.0\.0\.1|localhost)$/.test(location.hostname) && location.port;
+      if (local && r.tier === "web") return runServer(command);   // let the local Python hub try first
+      finish(command, r);
+    }).catch(function (e) {
+      finish(command, { say: "Kuch gadbad hui: " + e.message, error: true });
+    });
+  }
+
+  // Older local-server path (jayvish serve): POST the text to the Python hub.
+  function runServer(command) {
+    return fetch("/command", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ command: command })
+    }).then(function (r) {
+      if (!r.ok) throw new Error("HTTP " + r.status);
+      return r.json();
+    }).then(function (data) {
+      var plan = data.plan || {}, res = data.result || {};
+      var ok = !!res.ok;
+      var text = ok ? ((res.final && res.final.text) || "Done.") : (res.error || plan.error || "Something went wrong.");
+      finish(command, { say: text, error: !ok, intent: "hub" });
+    }).catch(function (e) {
+      finish(command, { say: "Jayvis 4U se connection nahi ho paya (" + e.message + ").", error: true });
+    });
+  }
+
+  $("yes").addEventListener("click", function () { confirmBox.classList.remove("show"); engine.confirm().then(function (r) { finish("", r); }); });
+  $("no").addEventListener("click", function () { confirmBox.classList.remove("show"); finish("", engine.cancel()); });
+  altBtn.addEventListener("click", function () { confirmBox.classList.remove("show"); engine.alt().then(function (r) { finish("", r); }); });
+
+  // settings form
+  (function () {
+    var st = settings();
+    $("sBackend").value = st.backend || ""; $("sToken").value = st.token || ""; $("sContacts").value = st.contacts || "";
+    $("sProvider").value = st.provider || ""; $("sKey").value = st.key || ""; $("sModel").value = st.model || "";
+    $("sLocal").value = st.local || ""; $("sVoice").value = st.voice || "male";
+    $("sSave").addEventListener("click", function () {
+      var n = { backend: $("sBackend").value.trim(), token: $("sToken").value.trim(), contacts: $("sContacts").value,
+                provider: $("sProvider").value, key: $("sKey").value.trim(), model: $("sModel").value.trim(),
+                local: $("sLocal").value.trim(), voice: $("sVoice").value };
+      localStorage.setItem("jayvish.settings", JSON.stringify(n));
+      makeEngine();
+      $("sMsg").textContent = "Saved.";
+      if (n.backend && n.token) JayvishActions.makeBackend(n.backend, n.token).call("ping", {})
+        .then(function () { $("sMsg").textContent = "Saved. Google backend connected."; })
+        .catch(function (e) { $("sMsg").textContent = "Saved, par backend se baat nahi hui: " + e.message; });
+    });
+    $("chatSave").addEventListener("click", function () {
+      store.set("lastChat", $("chatText").value);
+      finish("", { say: "Chat save ho gaya. Ab boliye: chat padh ke sunao." });
+    });
+    // text shared into Jayvish (Android share sheet -> Jayvish)
+    var q = new URLSearchParams(location.search);
+    var shared = [q.get("title"), q.get("text"), q.get("url")].filter(Boolean).join("\n");
+    if (shared) { store.set("lastChat", shared); $("chatText").value = shared; }
+    if (q.get("shared") === "file" && window.caches) {
+      caches.open("jayvish-share").then(function (c) { return c.match("shared-chat"); }).then(function (res) { return res && res.text(); })
+        .then(function (t) { if (t) { store.set("lastChat", t); $("chatText").value = t.slice(-4000); finish("", { say: "WhatsApp chat mil gaya. Boliye: chat padh ke sunao." }); } });
+    }
+    // ?q=... runs one command on open (used by the home-screen shortcuts)
+    if (q.get("q")) setTimeout(function () { cmd.value = q.get("q"); run(q.get("q")); }, 300);
+    if ("serviceWorker" in navigator && location.protocol === "https:") navigator.serviceWorker.register("sw.js").catch(function () {});
+  })();
+
+  $("form").addEventListener("submit", function (e) {
+    e.preventDefault();
+    var c = cmd.value; heard.textContent = "";
+    run(c);
+  });
+
+  // ---- speech to text + hands-free wake word --------------------------
+  var SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  var rec = null, listening = false;
+  var handsfreeBox = $("handsfree"), hfState = $("hfState");
+  var handsfree = localStorage.getItem("jayvish.handsfree") !== "0";
+  handsfreeBox.checked = handsfree;
+  var awake = false;            // wake word heard, waiting for the command
+  var awakeTimer = null;
+  var wantListening = false;    // hands-free wants the recogniser running
+  var restartTimer = null, restarts = 0;
+  var busy = false;             // running a command / speaking the answer
+  var pausedByUser = false;
+  var pendingCommand = "";
+
+  var ERRORS = {
+    "not-allowed": "Microphone permission was denied. Allow the mic in Chrome's site settings, or type below.",
+    "service-not-allowed": "Speech recognition is blocked in this browser. Type below instead.",
+    "no-speech": "I didn't hear anything. Tap the mic and try again.",
+    "audio-capture": "No microphone found. Type below instead.",
+    "network": "Speech recognition needs an internet connection in Chrome. Type below instead.",
+    "aborted": "Listening stopped.",
+    "language-not-supported": "This language isn't supported by the browser's speech recognition."
+  };
+
+  function updateHfState() {
+    if (!hfState) return;
+    if (!handsfree) { hfState.textContent = t("hfOff"); mic.classList.remove("armed"); return; }
+    if (awake) hfState.textContent = t("hfAwake");
+    else if (listening && wantListening) hfState.textContent = t("hfWaiting");
+    else if (busy && wantListening) hfState.textContent = t("hfWaiting");
+    else if (!micBlocked) hfState.textContent = pausedByUser ? "" : t("hfTap");
+    mic.classList.toggle("hf", handsfree);
+    mic.classList.toggle("armed", handsfree && listening && !awake);
+    mic.classList.toggle("awake", awake);
+  }
+
+  // short two-note chime, made on the device (no audio file needed)
+  var audioCtx = null;
+  function chime() {
+    try {
+      var AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return;
+      audioCtx = audioCtx || new AC();
+      if (audioCtx.state === "suspended") audioCtx.resume();
+      [880, 1318.5].forEach(function (f, i) {
+        var o = audioCtx.createOscillator(), g = audioCtx.createGain();
+        var t0 = audioCtx.currentTime + i * 0.13;
+        o.type = "sine"; o.frequency.value = f;
+        g.gain.setValueAtTime(0.0001, t0);
+        g.gain.exponentialRampToValueAtTime(0.25, t0 + 0.02);
+        g.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.25);
+        o.connect(g); g.connect(audioCtx.destination);
+        o.start(t0); o.stop(t0 + 0.27);
+      });
+    } catch (e) { /* no audio */ }
+  }
+
+  function startRec() {
+    if (!rec || listening) return;
+    rec.lang = MODES[lang].rec;
+    rec.continuous = handsfree;
+    try { rec.start(); } catch (err) { /* already started */ }
+  }
+  function scheduleRestart(delay) {
+    clearTimeout(restartTimer);
+    restartTimer = setTimeout(function () {
+      if (handsfree && wantListening && !busy && !document.hidden) startRec();
+    }, delay || 300);
+  }
+
+  function setAwake(on) {
+    awake = on;
+    clearTimeout(awakeTimer);
+    if (on) {
+      chime();
+      statusEl.textContent = t("hfAwake"); lastStatus = "awake";
+      awakeTimer = setTimeout(function () {   // no command within 12 s -> back to waiting
+        awake = false; updateHfState();
+        if (handsfree) { statusEl.textContent = t("hfWaiting"); }
+      }, 12000);
+    }
+    updateHfState();
+  }
+
+  function handleUtterance(text) {
+    text = (text || "").trim();
+    if (!text) return;
+    heard.textContent = "“" + text + "”";
+    if (handsfree && !awake) {
+      var m = window.JayvishWake ? window.JayvishWake.match(text) : { wake: false, rest: text };
+      if (!m.wake) return;                    // ignore speech that doesn't start with "Jayvish"
+      if (m.rest) { run(m.rest); }            // "Jayvish <command>" in one breath
+      else { setAwake(true); }               // just "Jayvish": chime and wait for the command
+      return;
+    }
+    if (awake) {
+      var m2 = window.JayvishWake ? window.JayvishWake.match(text) : { wake: false, rest: text };
+      if (m2.wake && !m2.rest) { setAwake(true); return; }
+      setAwake(false);
+      run(m2.wake ? m2.rest : text);
+      return;
+    }
+    cmd.value = text;
+    run(text);                               // push-to-talk mode
+  }
+
+  handsfreeBox.addEventListener("change", function () {
+    handsfree = handsfreeBox.checked;
+    localStorage.setItem("jayvish.handsfree", handsfree ? "1" : "0");
+    setAwake(false);
+    if (rec) {
+      wantListening = handsfree;
+      pausedByUser = false;
+      try { rec.abort(); } catch (e) {}
+      if (handsfree) scheduleRestart(400);
+    }
+    updateHfState();
+  });
+
+  document.addEventListener("visibilitychange", function () {
+    if (!document.hidden && handsfree && wantListening && !busy) scheduleRestart(300);
+  });
+
+  if (!SR) {
+    mic.disabled = true; micBlocked = "unsupported";
+    statusEl.textContent = t("unsupported");
+  } else if (!window.isSecureContext) {
+    mic.disabled = true; micBlocked = "insecure";
+    statusEl.textContent = t("insecure");
+  } else {
+    rec = new SR();
+    rec.continuous = handsfree;
+    rec.interimResults = true;
+    rec.maxAlternatives = 1;
+    rec.lang = MODES[lang].rec;
+
+    rec.onstart = function () {
+      listening = true; restarts = 0;
+      mic.classList.add("listening");
+      if (handsfree) { if (!awake) { statusEl.textContent = t("hfWaiting"); lastStatus = "hfWaiting"; } }
+      else { setStatus("listening"); heard.textContent = ""; }
+      updateHfState();
+    };
+    rec.onresult = function (e) {
+      var interim = "";
+      for (var i = e.resultIndex; i < e.results.length; i++) {
+        var txt = e.results[i][0].transcript;
+        if (e.results[i].isFinal) {
+          if (handsfree && busy) continue;
+          handleUtterance(txt);
+        } else interim += txt;
+      }
+      if (interim) heard.textContent = "“" + interim + "”";
+      if (!handsfree && e.results[e.results.length - 1].isFinal) rec._handled = true;
+    };
+    rec.onerror = function (e) {
+      rec._error = e.error;
+      if (e.error === "not-allowed" || e.error === "service-not-allowed") {
+        wantListening = false;
+      }
+      if (handsfree && (e.error === "no-speech" || e.error === "aborted")) return;  // normal in continuous mode
+      var errs = t("errors") || ERRORS; lastStatus = "error";
+      statusEl.textContent = errs[e.error] || ("Speech error: " + e.error);
+      if (e.error === "not-allowed" || e.error === "service-not-allowed") { micBlocked = null; }
+    };
+    rec.onend = function () {
+      listening = false;
+      mic.classList.remove("listening");
+      rec._error = "";
+      if (handsfree && wantListening && !busy && !pausedByUser) {
+        restarts++;
+        scheduleRestart(Math.min(300 * restarts, 3000));   // auto-restart after silence/end
+      } else if (!handsfree && !rec._handled) {
+        if (lastStatus === "listening") setStatus("nospeech");
+      }
+      rec._handled = false;
+      updateHfState();
+    };
+
+    mic.addEventListener("click", function () {
+      stopSpeaking();
+      if (handsfree) {
+        // tap toggles hands-free listening on/off (also grants mic permission the first time)
+        if (wantListening && listening) { wantListening = false; pausedByUser = true; setAwake(false); try { rec.stop(); } catch (e) {} statusEl.textContent = t("idle"); }
+        else { wantListening = true; pausedByUser = false; busy = false; startRec(); }
+        updateHfState();
+        return;
+      }
+      if (listening) { rec.stop(); return; }
+      startRec();
+    });
+
+    // Hands-free is on by default: start listening as soon as the mic is allowed.
+    if (handsfree) {
+      wantListening = true;
+      var tryStart = function () { if (handsfree && wantListening) startRec(); };
+      if (navigator.permissions && navigator.permissions.query) {
+        navigator.permissions.query({ name: "microphone" }).then(function (st) {
+          if (st.state === "granted") tryStart();
+          else { updateHfState(); st.onchange = function () { if (st.state === "granted") tryStart(); }; }
+        }).catch(tryStart);
+      } else {
+        tryStart();   // may need one tap if the browser requires a user gesture
+      }
+    }
+  }
+
+  setLang(lang);
+})();
+</script>
+</body>
+</html>
