@@ -1,12 +1,12 @@
 /* Jayvis 4U service worker: works offline after the first visit, and receives
  * WhatsApp "Export chat" (.txt) or shared text from Android's share sheet. Never sends anything. */
-var SHELL = "jayvish-shell-v2";
+var SHELL = "jayvish-shell-v3";
 var FILES = ["./", "index.html", "wakeword.js", "hinglish.js", "schedule.js", "intents.js", "actions.js", "brain.js", "voice.js", "engine.js", "manifest.webmanifest", "icon.svg"];
 
 self.addEventListener("install", function (e) {
   e.waitUntil(caches.open(SHELL).then(function (c) { return c.addAll(FILES); }).then(function () { return self.skipWaiting(); }));
 });
-self.addEventListener("activate", function (e) { e.waitUntil(self.clients.claim()); });
+self.addEventListener("activate", function (e) { e.waitUntil(caches.keys().then(function (keys) { return Promise.all(keys.filter(function (k) { return k.indexOf("jayvish-shell-") === 0 && k !== SHELL; }).map(function (k) { return caches.delete(k); })); }).then(function () { return self.clients.claim(); })); });
 
 self.addEventListener("fetch", function (e) {
   var url = new URL(e.request.url);

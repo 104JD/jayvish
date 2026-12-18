@@ -26,6 +26,8 @@
   #mic.listening { background:var(--rec); color:#fff; animation: pulse 1.2s infinite; }
   #mic.listening.armed, #mic.listening.hf { background:var(--accent); color:#082f49; animation:none; }
   @keyframes pulse { 0%{box-shadow:0 0 0 0 rgba(239,68,68,.6);} 100%{box-shadow:0 0 0 28px rgba(239,68,68,0);} }
+  #mic.starting { background:#fbbf24; color:#422006; animation: pulseY 1s infinite; }
+  @keyframes pulseY { 0%{box-shadow:0 0 0 0 rgba(251,191,36,.6);} 100%{box-shadow:0 0 0 24px rgba(251,191,36,0);} }
   #mic:disabled { opacity:.45; cursor:not-allowed; box-shadow:none; }
   #status { min-height:1.4em; color:var(--muted); text-align:center; font-size:1.05rem; }
   #heard { color:var(--accent); font-style:italic; }
@@ -85,7 +87,7 @@
   <div id="heard"></div>
 
   <div class="row handsfree">
-    <label><input id="handsfree" type="checkbox" checked> <span id="lblHandsfree">Hands-free: "Jayvish" bolo</span></label>
+    <label><input id="handsfree" type="checkbox"> <span id="lblHandsfree">Hands-free: "Jayvis 4U" / "Jayvish" bolo</span></label>
     <span id="hfState" class="hf"></span>
   </div>
 
@@ -172,11 +174,11 @@
   var lang = MODES[saved] ? saved : "hinglish";
   var UI = {
     "hinglish": {
-      idle: "Mic dabao aur bolo", working: "Ho raha hai…", done: "Ho gaya. Dobara bolne ke liye mic dabao.", doneHf: "Ho gaya. Phir se \"Jayvish\" boliye.",
+      idle: "Mic dabao aur bolo", starting: "Mic chalu ho raha hai…", startfail: "Mic shuru nahi hua. Dobara mic dabao, ya neeche type karo.", working: "Ho raha hai…", done: "Ho gaya. Dobara bolne ke liye mic dabao.", doneHf: "Ho gaya. Phir se \"Jayvish\" boliye.",
       again: "Mic dabao aur phir try karo.", listening: "Sun raha hoon… boliye", conn: "Connection problem",
       placeholder: "Ya type karo, jaise: mera next class kya hai", empty: "Aapka answer yahan dikhega.",
       speak: "Answer bolkar sunao", replay: "Phir suno", stop: "Awaaz roko",
-      handsfree: "Hands-free: \"Jayvish\" bolo", hfWaiting: "Sun raha hoon — \"Jayvish\" boliye",
+      handsfree: "Hands-free: \"Jayvis 4U\" / \"Jayvish\" bolo", hfWaiting: "Sun raha hoon — \"Jayvish\" boliye",
       hfAwake: "Haan ji? Boliye…", hfTap: "Hands-free shuru karne ke liye mic dabao",
       hfOff: "",
       nospeech: "Kuch sunai nahi diya. Mic dabao aur phir bolo.",
@@ -193,11 +195,11 @@
       }
     },
     "en-IN": {
-      idle: "Tap the mic and speak", working: "Working…", done: "Done. Tap the mic to speak again.", doneHf: "Done. Say \"Jayvish\" again.",
+      idle: "Tap the mic and speak", starting: "Starting mic…", startfail: "The mic didn't start. Tap it again, or type below.", working: "Working…", done: "Done. Tap the mic to speak again.", doneHf: "Done. Say \"Jayvish\" again.",
       again: "Tap the mic to try again.", listening: "Listening… speak now", conn: "Connection problem",
       placeholder: "Or type a command, e.g. echo hello", empty: "Your answer will appear here.",
       speak: "Read answers aloud", replay: "Replay", stop: "Stop voice",
-      handsfree: "Hands-free: say \"Jayvish\"", hfWaiting: "Listening for \"Jayvish\"",
+      handsfree: "Hands-free: say \"Jayvis 4U\" / \"Jayvish\"", hfWaiting: "Listening for \"Jayvish\"",
       hfAwake: "Yes? Say your command…", hfTap: "Tap the mic once to start hands-free", hfOff: "",
       nospeech: "I didn't hear anything. Tap the mic and try again.",
       unsupported: "Voice input isn't supported in this browser. Use Chrome, or type below.",
@@ -206,11 +208,11 @@
     }
   };
   UI["hi-IN"] = {
-    idle: "माइक दबाइए और बोलिए", working: "हो रहा है…", done: "हो गया। फिर बोलने के लिए माइक दबाइए।", doneHf: "हो गया। फिर से \"जयविश\" बोलिए।",
+    idle: "माइक दबाइए और बोलिए", starting: "माइक चालू हो रहा है…", startfail: "माइक शुरू नहीं हुआ। फिर से माइक दबाइए, या नीचे टाइप कीजिए।", working: "हो रहा है…", done: "हो गया। फिर बोलने के लिए माइक दबाइए।", doneHf: "हो गया। फिर से \"जयविश\" बोलिए।",
     again: "माइक दबाइए और फिर कोशिश कीजिए।", listening: "सुन रहा हूँ… बोलिए", conn: "कनेक्शन में दिक्कत",
     placeholder: "या टाइप कीजिए, जैसे: मेरा next class क्या है", empty: "आपका जवाब यहाँ दिखेगा।",
     speak: "जवाब बोलकर सुनाओ", replay: "फिर सुनो", stop: "आवाज़ रोको",
-    handsfree: "Hands-free: \"जयविश\" बोलिए", hfWaiting: "सुन रहा हूँ — \"जयविश\" बोलिए",
+    handsfree: "Hands-free: \"जयविस 4U\" / \"जयविश\" बोलिए", hfWaiting: "सुन रहा हूँ — \"जयविश\" बोलिए",
     hfAwake: "हाँ जी? बोलिए…", hfTap: "Hands-free शुरू करने के लिए माइक दबाइए", hfOff: "",
     nospeech: "कुछ सुनाई नहीं दिया। माइक दबाइए और फिर बोलिए।",
     unsupported: "इस ब्राउज़र में voice input नहीं चलता। Chrome इस्तेमाल कीजिए, या नीचे टाइप कीजिए।",
@@ -453,7 +455,12 @@
     }
     // ?q=... runs one command on open (used by the home-screen shortcuts)
     if (q.get("q")) setTimeout(function () { cmd.value = q.get("q"); run(q.get("q")); }, 300);
-    if ("serviceWorker" in navigator && location.protocol === "https:") navigator.serviceWorker.register("sw.js").catch(function () {});
+    if ("serviceWorker" in navigator && location.protocol === "https:") { var hadController = !!navigator.serviceWorker.controller, reloaded = false;
+      navigator.serviceWorker.addEventListener("controllerchange", function () {
+        if (!hadController || reloaded) return;   // first install: nothing to refresh
+        reloaded = true; location.reload();
+      });
+      navigator.serviceWorker.register("sw.js").then(function (reg) { try { reg.update(); } catch (e) {} }).catch(function () {}); }
   })();
 
   $("form").addEventListener("submit", function (e) {
@@ -466,7 +473,7 @@
   var SR = window.SpeechRecognition || window.webkitSpeechRecognition;
   var rec = null, listening = false;
   var handsfreeBox = $("handsfree"), hfState = $("hfState");
-  var handsfree = localStorage.getItem("jayvish.handsfree") !== "0";
+  var handsfree = localStorage.getItem("jayvish.handsfree") === "1";
   handsfreeBox.checked = handsfree;
   var awake = false;            // wake word heard, waiting for the command
   var awakeTimer = null;
@@ -519,11 +526,118 @@
     } catch (e) { /* no audio */ }
   }
 
-  function startRec() {
-    if (!rec || listening) return;
+  // Recogniser lifecycle. Android Chrome sometimes refuses .start() on an instance
+  // that just stopped (or never fired onend), so each new listening session gets a
+  // fresh SpeechRecognition and every start error is either retried or shown.
+  var starting = false, startTimer = null, session = 0;
+  function newRec() {
+    var id = ++session;
+    var old = rec;
+    if (old) {
+      old.onstart = old.onresult = old.onerror = old.onend = null;
+      try { old.abort(); } catch (e) {}
+    }
+    var r = new SR();
+    r.interimResults = true;
+    r.maxAlternatives = 1;
+    r._handled = false;
+    r._error = "";
+    r.onstart = function () { if (id === session) onRecStart(); };
+    r.onresult = function (e) { if (id === session) onRecResult(e); };
+    r.onerror = function (e) { if (id === session) onRecError(e); };
+    r.onend = function () { if (id === session) onRecEnd(); };
+    rec = r;
+    return r;
+  }
+  function showStartFail(err) {
+    starting = false; listening = false;
+    clearTimeout(startTimer);
+    mic.classList.remove("listening", "starting");
+    lastStatus = "error";
+    statusEl.textContent = t("startfail") + (err && err.name ? " (" + err.name + ")" : "");
+    updateHfState();
+  }
+  function onRecStart() {
+    listening = true; starting = false; restarts = 0;
+    clearTimeout(startTimer);
+    mic.classList.remove("starting");
+    mic.classList.add("listening");
+    if (handsfree) { if (!awake) { statusEl.textContent = t("hfWaiting"); lastStatus = "hfWaiting"; } }
+    else { setStatus("listening"); heard.textContent = ""; }
+    updateHfState();
+  };
+  function onRecResult(e) {
+    var interim = "";
+    for (var i = e.resultIndex; i < e.results.length; i++) {
+      var txt = e.results[i][0].transcript;
+      if (e.results[i].isFinal) {
+        if (handsfree && busy) continue;
+        handleUtterance(txt);
+      } else interim += txt;
+    }
+    if (interim) heard.textContent = "“" + interim + "”";
+    if (!handsfree && e.results[e.results.length - 1].isFinal) rec._handled = true;
+  };
+  function onRecError(e) {
+    rec._error = e.error;
+    starting = false;
+    clearTimeout(startTimer);
+    mic.classList.remove("starting");
+    if (e.error === "not-allowed" || e.error === "service-not-allowed") {
+      wantListening = false;
+    }
+    if (handsfree && (e.error === "no-speech" || e.error === "aborted")) return;  // normal in continuous mode
+    var errs = t("errors") || ERRORS; lastStatus = "error";
+    statusEl.textContent = errs[e.error] || ("Speech error: " + e.error);
+    if (e.error === "not-allowed" || e.error === "service-not-allowed") { micBlocked = null; }
+  };
+  function onRecEnd() {
+    listening = false; starting = false;
+    clearTimeout(startTimer);
+    mic.classList.remove("listening", "starting");
+    rec._error = "";
+    if (handsfree && wantListening && !busy && !pausedByUser) {
+      restarts++;
+      scheduleRestart(Math.min(300 * restarts, 3000));   // auto-restart after silence/end
+    } else if (!handsfree && !rec._handled) {
+      if (lastStatus === "listening") setStatus("nospeech");
+    }
+    rec._handled = false;
+    updateHfState();
+  }
+
+  function startRec(retry) {
+    if (!SR || listening) return;
+    if (starting && !retry) return;
+    if (!handsfree || retry || !rec) newRec();   // tap-to-talk: always a fresh instance
     rec.lang = MODES[lang].rec;
     rec.continuous = handsfree;
-    try { rec.start(); } catch (err) { /* already started */ }
+    rec._handled = false;
+    rec._error = "";
+    starting = true;
+    if (!handsfree) { lastStatus = "starting"; statusEl.textContent = t("starting"); mic.classList.add("starting"); }
+    try {
+      rec.start();
+    } catch (err) {
+      if (err && err.name === "InvalidStateError" && !retry) {
+        // instance still busy: throw it away and try once more with a fresh one
+        starting = false;
+        setTimeout(function () { if (!listening) startRec(true); }, 150);
+        return;
+      }
+      showStartFail(err);
+      return;
+    }
+    // If the browser never fires onstart (stuck mic), tell the user instead of staying silent.
+    clearTimeout(startTimer);
+    startTimer = setTimeout(function () {
+      if (starting && !listening) {
+        var want = handsfree && wantListening;
+        newRec(); starting = false;
+        if (want && !document.hidden) scheduleRestart(500);
+        else showStartFail(null);
+      }
+    }, 6000);
   }
   function scheduleRestart(delay) {
     clearTimeout(restartTimer);
@@ -592,54 +706,7 @@
     mic.disabled = true; micBlocked = "insecure";
     statusEl.textContent = t("insecure");
   } else {
-    rec = new SR();
-    rec.continuous = handsfree;
-    rec.interimResults = true;
-    rec.maxAlternatives = 1;
-    rec.lang = MODES[lang].rec;
-
-    rec.onstart = function () {
-      listening = true; restarts = 0;
-      mic.classList.add("listening");
-      if (handsfree) { if (!awake) { statusEl.textContent = t("hfWaiting"); lastStatus = "hfWaiting"; } }
-      else { setStatus("listening"); heard.textContent = ""; }
-      updateHfState();
-    };
-    rec.onresult = function (e) {
-      var interim = "";
-      for (var i = e.resultIndex; i < e.results.length; i++) {
-        var txt = e.results[i][0].transcript;
-        if (e.results[i].isFinal) {
-          if (handsfree && busy) continue;
-          handleUtterance(txt);
-        } else interim += txt;
-      }
-      if (interim) heard.textContent = "“" + interim + "”";
-      if (!handsfree && e.results[e.results.length - 1].isFinal) rec._handled = true;
-    };
-    rec.onerror = function (e) {
-      rec._error = e.error;
-      if (e.error === "not-allowed" || e.error === "service-not-allowed") {
-        wantListening = false;
-      }
-      if (handsfree && (e.error === "no-speech" || e.error === "aborted")) return;  // normal in continuous mode
-      var errs = t("errors") || ERRORS; lastStatus = "error";
-      statusEl.textContent = errs[e.error] || ("Speech error: " + e.error);
-      if (e.error === "not-allowed" || e.error === "service-not-allowed") { micBlocked = null; }
-    };
-    rec.onend = function () {
-      listening = false;
-      mic.classList.remove("listening");
-      rec._error = "";
-      if (handsfree && wantListening && !busy && !pausedByUser) {
-        restarts++;
-        scheduleRestart(Math.min(300 * restarts, 3000));   // auto-restart after silence/end
-      } else if (!handsfree && !rec._handled) {
-        if (lastStatus === "listening") setStatus("nospeech");
-      }
-      rec._handled = false;
-      updateHfState();
-    };
+    newRec();   // attach handlers to the first instance
 
     mic.addEventListener("click", function () {
       stopSpeaking();
@@ -650,11 +717,14 @@
         updateHfState();
         return;
       }
-      if (listening) { rec.stop(); return; }
+      if (listening || starting) { try { rec.stop(); } catch (e) { try { rec.abort(); } catch (e2) {} } return; }
+      heard.textContent = "";
       startRec();
     });
+    // leaving the page mid-listen: stop cleanly so the next visit starts fresh
+    window.addEventListener("pagehide", function () { try { if (rec) rec.abort(); } catch (e) {} });
 
-    // Hands-free is on by default: start listening as soon as the mic is allowed.
+    // Hands-free is off by default (tap-to-talk); if the user turned it on, start once the mic is allowed.
     if (handsfree) {
       wantListening = true;
       var tryStart = function () { if (handsfree && wantListening) startRec(); };
