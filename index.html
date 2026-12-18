@@ -534,15 +534,18 @@
     var id = ++session;
     var old = rec;
     if (old) {
-      old.onstart = old.onresult = old.onerror = old.onend = null;
-      try { old.abort(); } catch (e) {}
+      old.onstart = old.onresult = old.onerror = old.onend = old.onaudiostart = old.onspeechstart = old.onnomatch = null;
+      if (listening || starting) { try { old.abort(); } catch (e) {} }
     }
     var r = new SR();
-    r.interimResults = true;
+    r.interimResults = (platform !== "android");
     r.maxAlternatives = 1;
     r._handled = false;
     r._error = "";
     r.onstart = function () { if (id === session) onRecStart(); };
+    r.onaudiostart = function () { if (id === session && !handsfree) setStatus("listening"); };
+    r.onspeechstart = function () { if (id === session && !handsfree) heard.textContent = "…"; };
+    r.onnomatch = function () { if (id === session && !handsfree) setStatus("nospeech"); };
     r.onresult = function (e) { if (id === session) onRecResult(e); };
     r.onerror = function (e) { if (id === session) onRecError(e); };
     r.onend = function () { if (id === session) onRecEnd(); };
@@ -588,7 +591,7 @@
     }
     if (handsfree && (e.error === "no-speech" || e.error === "aborted")) return;  // normal in continuous mode
     var errs = t("errors") || ERRORS; lastStatus = "error";
-    statusEl.textContent = errs[e.error] || ("Speech error: " + e.error);
+    statusEl.textContent = (errs[e.error] || ("Speech error: " + e.error)) + " [" + e.error + "]";
     if (e.error === "not-allowed" || e.error === "service-not-allowed") { micBlocked = null; }
   };
   function onRecEnd() {
