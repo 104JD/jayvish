@@ -495,7 +495,7 @@
 
   function updateHfState() {
     if (!hfState) return;
-    if (!handsfree) { hfState.textContent = t("hfOff"); mic.classList.remove("armed"); return; }
+    if (!handsfree) { hfState.textContent = t("hfOff"); mic.classList.remove("armed", "hf", "awake"); return; }
     if (awake) hfState.textContent = t("hfAwake");
     else if (listening && wantListening) hfState.textContent = t("hfWaiting");
     else if (busy && wantListening) hfState.textContent = t("hfWaiting");
