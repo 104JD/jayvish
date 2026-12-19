@@ -1,7 +1,7 @@
 /* Jayvis 4U service worker: works offline after the first visit, and receives
  * WhatsApp "Export chat" (.txt) or shared text from Android's share sheet. Never sends anything. */
-var SHELL = "jayvish-shell-v6";
-var FILES = ["./", "index.html", "wakeword.js", "hinglish.js", "schedule.js", "intents.js", "actions.js", "brain.js", "voice.js", "engine.js", "manifest.webmanifest", "icon.svg"];
+var SHELL = "jayvish-shell-v7";
+var FILES = ["./", "index.html", "wakeword.js", "hinglish.js", "schedule.js", "intents.js", "actions.js", "brain.js", "voice.js", "recorder.js", "engine.js", "app.js", "manifest.webmanifest", "icon.svg"];
 
 self.addEventListener("install", function (e) {
   e.waitUntil(caches.open(SHELL).then(function (c) { return c.addAll(FILES); }).then(function () { return self.skipWaiting(); }));

@@ -1,0 +1,40 @@
+# One-tap deploy of the Jayvis 4U hub on Render (see HUB-SETUP.md).
+services:
+  - type: web
+    name: jayvis-hub
+    runtime: node
+    rootDir: hub
+    plan: starter            # always on (free plans sleep and lose the WhatsApp link)
+    buildCommand: npm ci --omit=dev
+    startCommand: node src/server.js
+    healthCheckPath: /health
+    autoDeploy: true
+    disk:
+      name: jayvis-data
+      mountPath: /var/data
+      sizeGB: 1
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: DATA_DIR
+        value: /var/data
+      - key: APP_URL
+        value: https://104jd.github.io/jayvish/
+      - key: SECRET_KEY
+        generateValue: true
+      - key: SETUP_PIN
+        sync: false
+      - key: SARVAM_API_KEY
+        sync: false
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: GOOGLE_CLIENT_ID
+        sync: false
+      - key: GOOGLE_CLIENT_SECRET
+        sync: false
+      - key: GROQ_API_KEY
+        sync: false
+      - key: LINKEDIN_CLIENT_ID
+        sync: false
+      - key: LINKEDIN_CLIENT_SECRET
+        sync: false

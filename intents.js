@@ -202,6 +202,12 @@
     }
 
     // ---- 4 WhatsApp ----------------------------------------------------
+    // "hi to ajay", "good morning to riya bhej do", "namaste ko priya" -> a short greeting message
+    var greet = t.match(/^(hi|hii|hello|hey|namaste|namaskar|good morning|good night|good evening|good afternoon|thank you|thanks|happy birthday|congratulations|congrats|sorry)\s+(?:to|ko)\s+([a-z][a-z.'-]*)(?:\s+(?:ko|on whatsapp|whatsapp pe|whatsapp par))?(?:\s+(?:bhejo|bhej do|send|send karo|bolo|bol do|karo|kar do))?$/);
+    if (greet && okName(greet[2])) {
+      var gm = greet[1].replace(/\b\w/g, function (c) { return c.toUpperCase(); });
+      return result(4, "whatsapp.send", { contact: greet[2], message: gm }, { outgoing: true });
+    }
     var waWord = /\bwhatsapp\b/.test(t);
     var msgWord = /\b(message|text)\b/.test(t) && !/\b(mail|email|gmail|inbox)\b/.test(t);
     var tellKo = /\bko\s+(?:(?:whatsapp|message|text)\s+)?(?:bolo|bol do|bol dena|bol dijiye|bol de|keh do|keh dena|keh dijiye|kehna|bata do|bata dena|tell|likh do)\b/.test(t);

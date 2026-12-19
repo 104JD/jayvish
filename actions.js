@@ -80,7 +80,39 @@
     };
   }
 
-  var api = { whatsappLink: whatsappLink, whatsappAppLink: whatsappAppLink, linkedinLink: linkedinLink, growwLink: growwLink,
+  // Her Jayvis hub (hub/ folder): one-tap Connect, contacts, Hinglish speech-to-text, drafts.
+  // call() returns data or throws an Error with .code ("NOT_CONNECTED", "UNSUPPORTED", ...).
+  function makeHub(url, token, fetchFn) {
+    fetchFn = fetchFn || (typeof fetch !== "undefined" ? fetch.bind(root) : null);
+    url = String(url || "").replace(/\/+$/, "");
+    function req(path, init) {
+      if (!url || !token) return Promise.reject(Object.assign(new Error("hub not linked"), { code: "NO_HUB" }));
+      init = init || {};
+      init.headers = Object.assign({ Authorization: "Bearer " + token }, init.headers || {});
+      return fetchFn(url + path, init).then(function (r) {
+        return r.json().catch(function () { return { ok: false, error: "HTTP " + r.status }; }).then(function (j) {
+          if (r.status === 401) throw Object.assign(new Error("hub link expired"), { code: "RELINK" });
+          if (!j.ok) throw Object.assign(new Error(j.error || "hub error"), { code: j.code || null });
+          return j.data;
+        });
+      });
+    }
+    function post(path, body) { return req(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body || {}) }); }
+    return {
+      configured: !!(url && token), url: url,
+      call: function (action, params) { return post("/api/call", { action: action, params: params || {} }); },
+      status: function () { return req("/api/status"); },
+      connect: function (service, body) { return post("/api/connect/" + service, body); },
+      disconnect: function (service) { return post("/api/disconnect/" + service); },
+      waStatus: function () { return req("/api/whatsapp/status"); },
+      understand: function (text, ctx) { return post("/api/understand", Object.assign({ text: text }, ctx || {})); },
+      stt: function (blob, lang) {
+        return req("/api/stt?lang=" + encodeURIComponent(lang || "hinglish"), { method: "POST", headers: { "Content-Type": blob.type || "audio/webm" }, body: blob });
+      }
+    };
+  }
+
+  var api = { makeHub: makeHub, whatsappLink: whatsappLink, whatsappAppLink: whatsappAppLink, linkedinLink: linkedinLink, growwLink: growwLink,
               mailtoLink: mailtoLink, searchLink: searchLink, mailBody: mailBody, mailSubject: mailSubject,
               linkedinDraft: linkedinDraft, parseWhatsAppExport: parseWhatsAppExport, makeBackend: makeBackend,
               digits: digits, title: title };

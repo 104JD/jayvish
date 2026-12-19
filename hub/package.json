@@ -1,0 +1,21 @@
+{
+  "name": "jayvis-hub",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Jayvis 4U connector hub: one-tap Connect for WhatsApp, Google and LinkedIn, plus Hinglish speech-to-text.",
+  "main": "src/server.js",
+  "scripts": {
+    "start": "node src/server.js",
+    "test": "node --test test/*.test.js"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "baileys": "^7.2.4",
+    "express": "^4.22.3",
+    "pino": "^10.4.0",
+    "qrcode": "^1.5.4"
+  }
+}

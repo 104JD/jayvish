@@ -4,8 +4,13 @@
  * LinkedIn, Groww) first becomes a PENDING item that is read back to her. It only runs
  * after a clear "haan / yes / bhej do" (spoken) or a tap on Confirm. Anything else cancels it.
  *
- * deps = { backend, storage, now, platform, caps, ask, faculty }
- *   backend.call(action, params) -> Promise   her Apps Script web app (or a test mock)
+ * With the hub (hub/ folder) linked, every outgoing item is also a server-side DRAFT: the hub
+ * only sends a draft that was shown here in full and then confirmed with "YES".
+ *
+ * deps = { backend, storage, now, platform, caps, ask, faculty, understand, services }
+ *   backend.call(action, params) -> Promise   her hub (and Apps Script for the timetable), or a test mock
+ *   understand(text, ctx) -> Promise<{intent, slots}|null>   natural-language reading on the hub
+ *   services() -> { whatsapp: {connected}, gmail: {...}, drive, photos, youtube, linkedin }
  *   storage.get(key) / storage.set(key, value)
  */
 (function (root) {
@@ -16,9 +21,11 @@
 
   function memoryStorage() { var m = {}; return { get: function (k) { return m[k]; }, set: function (k, v) { m[k] = v; } }; }
 
-  var HELP = "Main ye kar sakti hoon: aaj ki classes aur room, next class, mails padhna aur reply draft, " +
-    "WhatsApp message taiyaar karna, Drive file dhoondhna, rename, share, slides banana, LinkedIn post draft, " +
-    "Groww kholna, aur sawaalon ke jawab. Kuch bhi bhejne se pehle main aapse poochungi.";
+  var HELP = "Main ye kar sakti hoon: aaj ki classes aur room, next class, mails padhna aur reply, " +
+    "WhatsApp message padhna aur bhejna, Drive file dhoondhna, rename, share, Google Photos, YouTube, LinkedIn post, " +
+    "Groww kholna, aur sawaalon ke jawab. Kuch bhi bhejne se pehle poora message dikhaungi aur aapse poochungi.";
+  var ORD = { "1": 1, ek: 1, one: 1, pehla: 1, pehli: 1, pehle: 1, first: 1, "1st": 1, "2": 2, do: 2, two: 2, doosra: 2, dusra: 2, doosri: 2, dusri: 2, second: 2, "2nd": 2,
+              "3": 3, teen: 3, three: 3, teesra: 3, tisra: 3, teesri: 3, third: 3, "3rd": 3, "4": 4, char: 4, chaar: 4, four: 4, chautha: 4, fourth: 4, "5": 5, paanch: 5, five: 5, fifth: 5 };
 
   function createEngine(deps) {
     deps = deps || {};
@@ -28,20 +35,52 @@
     var pending = null;      // { kind, summary, run: () => Promise<reply> }
     var lastSaid = null;     // last answer, for "phir se bolo / repeat"
     var cache = { week: null, at: 0, rooms: {} };
-    var mails = [], lastMail = null, files = [];
+    var mails = [], lastMail = null, files = [], lastPicker = null;
+    function svc(name) { var s = deps.services ? deps.services() : null; return !!(s && s[name] && s[name].connected); }
+    function notConnected(label) {
+      return reply(label + " abhi connected nahi hai. Neeche 'Connect' mein " + label + " par ek tap kijiye, phir dobara boliye.", { connectNeeded: label });
+    }
+    function hubErr(label) {
+      return function (e) {
+        if (e && e.code === "NOT_CONNECTED") return notConnected(label);
+        return reply("Nahi ho paaya: " + (e && e.message || "error"), { error: true });
+      };
+    }
+    // Show the full draft from the hub and wait for a clear yes.
+    function askDraft(d, question, done, extra) {
+      var p = d.preview || {};
+      var to = p.to + (p.detail ? " (" + p.detail + ")" : "");
+      var summary = p.channel + " → " + to + ":\n\"" + p.body + "\"" + (question ? " " + question : "");
+      var res = ask(d.kind, summary, function () {
+        return backend.call("draft.send", { draftId: d.draftId, confirm: "YES" }).then(function () { return reply(done); });
+      }, Object.assign({ draft: { channel: p.channel, to: to, subject: p.subject, body: p.body } }, extra || {}));
+      pending.draftId = d.draftId;
+      return res;
+    }
+    // Several people match the name: show them, she taps or says "pehla" / the name.
+    function offerChoices(what, candidates, pick) {
+      var opts = candidates.slice(0, 5).map(function (c) {
+        var tag = c.phone ? " (+" + String(c.phone).slice(0, 2) + " ••• " + String(c.phone).slice(-4) + ")" : c.email ? " (" + c.email + ")" : "";
+        return { label: c.name + tag, name: c.name, run: function () { return pick(c); } };
+      });
+      pending = { kind: "choose", summary: what, options: opts };
+      return reply(what + " " + opts.map(function (o, i) { return (i + 1) + ". " + o.label; }).join(". ") + ". Kaunsa? Number ya naam boliye.",
+                   { choices: opts.map(function (o) { return o.label; }) });
+    }
+    function chooseFrom(text) {
+      var t = String(text || "").toLowerCase().replace(/[^a-z0-9\u0900-\u097f ]+/g, " ").trim();
+      var opts = pending.options, idx = 0;
+      t.split(/\s+/).some(function (w) { if (ORD[w]) { idx = ORD[w]; return true; } return false; });
+      if (/\b(last|aakhri|akhri)\b/.test(t)) idx = opts.length;
+      if (!idx) opts.forEach(function (o, i) { if (!idx && o.name && t && (o.name.toLowerCase().indexOf(t) >= 0 || t.indexOf(o.name.toLowerCase().split(" ")[0]) >= 0)) idx = i + 1; });
+      return idx >= 1 && idx <= opts.length ? opts[idx - 1] : null;
+    }
 
     function now() { return S.istNow(deps.now ? deps.now() : new Date()); }
     function get(k, d) { var v = storage.get(k); return v == null ? d : v; }
-    function contacts() { return get("contacts", {}) || {}; }
-    function contact(name) {
-      if (!name) return null;
-      if (/@/.test(name)) return { name: name, email: name };
-      var c = contacts()[String(name).toLowerCase()];
-      return c ? { name: name, email: c.email, phone: c.phone } : null;
-    }
     function reply(say, extra) { var r = { say: say }; for (var k in extra || {}) r[k] = extra[k]; return r; }
     function needBackend(what) {
-      return reply("Iske liye Google wala setup ek baar karna hoga (SETUP.md step 2). Tab main " + what + " kar paungi.", { setup: true });
+      return reply("Iske liye pehle Jayvis hub link karna hoga (Connect tab, ek baar). Tab main " + what + " kar paungi.", { setup: true });
     }
     function ask(kind, summary, run, extra) {
       extra = Object.assign({}, extra || {});
@@ -116,30 +155,38 @@
     // ---- email ------------------------------------------------------------
     function mail(p) {
       var sl = p.slots;
+      var gmail = backend && svc("gmail");
       if (p.intent === "mail.compose") {
-        var c = contact(sl.to);
-        if (!sl.body) return reply("Mail mein kya likhna hai? Poora boliye, jaise: " + (sl.to || "Riya") + " ko mail likho ki kal test hai.");
-        var body = A.mailBody(c ? c.name : sl.to, sl.body), subject = sl.subject || A.mailSubject(sl.body);
-        if (!backend || !c || !c.email) {
-          var link = A.mailtoLink(c && c.email, subject, body);
-          return ask("mail.compose", "Mail taiyaar hai" + (c && c.email ? " " + c.email + " ke liye" : "") + ": \"" + sl.body + "\". Gmail mein khol doon? Send aap dabaengi.",
-            function () { return Promise.resolve(reply("Gmail khul raha hai. Check karke Send dabaiye.", { open: link })); },
-            { draft: { to: c && c.email, subject: subject, body: body } });
+        if (!sl.body) return Promise.resolve(reply("Mail mein kya likhna hai? Poora boliye, jaise: " + (sl.to ? A.title(sl.to) : "Riya") + " ko mail likho ki kal test hai."));
+        var subject = sl.subject || A.mailSubject(sl.body);
+        if (!gmail) {
+          var body0 = A.mailBody(sl.to, sl.body), link = A.mailtoLink(/@/.test(sl.to || "") ? sl.to : "", subject, body0);
+          return Promise.resolve(ask("mail.compose", "Mail taiyaar hai: \"" + sl.body + "\". Gmail connect nahi hai, isliye mail app khol doon? Send aap dabaengi.",
+            function () { return Promise.resolve(reply("Mail app khul raha hai. Check karke Send dabaiye.", { open: link })); },
+            { draft: { to: sl.to, subject: subject, body: body0 } }));
         }
-        return ask("mail.compose", c.email + " ko mail: \"" + sl.body + "\".", function () {
-          return backend.call("mail.send", { to: c.email, subject: subject, body: body, confirm: "YES" })
-            .then(function () { return reply("Mail bhej diya " + c.email + " ko."); });
-        }, { draft: { to: c.email, subject: subject, body: body } });
+        var prepare = function (to, greetName) {
+          return backend.call("mail.prepare", { to: to, subject: subject, body: A.mailBody(greetName, sl.body) }).then(function (d) {
+            if (d.ok === false) {
+              if (d.needChoice) return offerChoices("Kis " + A.title(sl.to) + " ko mail?", d.candidates, function (c) { return prepare(c.email, c.name.split(" ")[0]); });
+              return reply(A.title(sl.to || "") + " ka email aapke Gmail contacts mein nahi mila. Email address boliye ya type kijiye.");
+            }
+            return askDraft(d, "Bhej doon?", "Mail bhej diya.", { altLabel: "Sirf draft rakho",
+              alt: function () { return backend.call("draft.saveAsDraft", { draftId: d.draftId, confirm: "YES" }).then(function () { return reply("Draft Gmail mein save kar diya, bheja nahi."); }); } });
+          });
+        };
+        return prepare(sl.to, sl.to && !/@/.test(sl.to) ? sl.to.split(" ")[0] : null).catch(hubErr("Gmail"));
       }
       if (!backend) return Promise.resolve(needBackend("aapke mails padh"));
+      if (!gmail) return Promise.resolve(notConnected("Gmail"));
       if (p.intent === "mail.fetch") {
         return backend.call("mail.list", { unread: sl.unread, today: sl.today, from: sl.from, max: 5 }).then(function (list) {
           mails = list || [];
           if (!mails.length) return reply("Koi " + (sl.unread ? "naya " : "") + "mail nahi mila.");
           lastMail = mails[0];
-          return reply(mails.length + " mail: " + mails.slice(0, 3).map(function (m, i) { return (i + 1) + ". " + m.fromName + ": " + m.subject; }).join(". ") +
+          return reply(mails.length + " mail: " + mails.slice(0, 5).map(function (m, i) { return (i + 1) + ". " + m.fromName + ": " + m.subject; }).join(". ") +
             ". Koi padhna ho to boliye, jaise pehla mail padho.", { mails: mails });
-        });
+        }).catch(hubErr("Gmail"));
       }
       if (p.intent === "mail.read") {
         var m = mails[(sl.index || 1) - 1];
@@ -149,109 +196,164 @@
           lastMail = Object.assign({}, m, full);
           return reply(m.fromName + " ka mail, subject " + m.subject + ". " + String(full.body || "").slice(0, 600) +
             " ... Reply karna ho to boliye: reply likho ki ...", { mail: lastMail });
-        });
+        }).catch(hubErr("Gmail"));
       }
       if (p.intent === "mail.reply") {
         if (!lastMail) return Promise.resolve(reply("Kis mail ka reply? Pehle boliye: mere mails dikhao, phir pehla mail padho."));
         if (!sl.body) return Promise.resolve(reply("Reply mein kya likhna hai? Boliye: reply likho ki ..."));
-        var rb = A.mailBody(lastMail.fromName, sl.body), target = lastMail;
-        return Promise.resolve(ask("mail.reply", target.fromName + " ko reply: \"" + sl.body + "\".", function () {
-          return backend.call("mail.reply", { threadId: target.threadId, body: rb, confirm: "YES" })
-            .then(function () { return reply("Reply bhej diya."); });
-        }, { draft: { to: target.from, subject: "Re: " + target.subject, body: rb }, altLabel: "Sirf draft rakho",
-             alt: function () { return backend.call("mail.draft", { threadId: target.threadId, body: rb }).then(function () { return reply("Draft Gmail mein save kar diya, bheja nahi."); }); } }));
+        var rb = A.mailBody(lastMail.fromName, sl.body);
+        return backend.call("mail.prepare", { threadId: lastMail.threadId, body: rb }).then(function (d) {
+          return askDraft(d, "Bhej doon?", "Reply bhej diya.", { altLabel: "Sirf draft rakho",
+            alt: function () { return backend.call("draft.saveAsDraft", { draftId: d.draftId, confirm: "YES" }).then(function () { return reply("Draft Gmail mein save kar diya, bheja nahi."); }); } });
+        }).catch(hubErr("Gmail"));
       }
       return Promise.resolve(reply("Ye mail wala kaam samajh nahi aaya."));
     }
 
-    // ---- WhatsApp (deep links only; never linked/paired) ---------------------
+    // ---- WhatsApp: hub (linked device) when connected, otherwise wa.me links ----
+    function speakMessages(name, list) {
+      if (!list || !list.length) return reply((name ? name + " ki chat mein " : "") + "koi message nahi mila.");
+      return reply((name ? name + ": " : "") + "last " + list.length + " messages. " + list.map(function (m) { return m.from + ": " + m.text; }).join(". "), { messages: list });
+    }
     function whatsapp(p) {
       var sl = p.slots;
+      var live = backend && svc("whatsapp");
+      if (p.intent === "whatsapp.unread") {
+        if (!live) return Promise.resolve(notConnected("WhatsApp"));
+        return backend.call("wa.chats", { max: 6, unreadOnly: true }).then(function (list) {
+          if (!list.length) return reply("Koi unread WhatsApp message nahi hai.");
+          return reply(list.length + " chats mein naye messages: " + list.map(function (c, i) { return (i + 1) + ". " + c.name + " (" + c.unread + "): " + c.last; }).join(". "), { chats: list });
+        }).catch(hubErr("WhatsApp"));
+      }
       if (p.intent === "whatsapp.read") {
+        if (live) {
+          var read = function (q) {
+            return backend.call("wa.read", q).then(function (r) {
+              if (r.ok === false) {
+                if (r.needChoice) return offerChoices("Kiski chat?", r.candidates, function (c) { return read({ jid: c.waJid || c.phone + "@s.whatsapp.net" }); });
+                return reply(A.title(sl.contact) + " naam ki chat nahi mili.");
+              }
+              if (r.chats) return reply("Recent chats: " + r.chats.slice(0, 5).map(function (c, i) { return (i + 1) + ". " + c.name + ": " + c.last; }).join(". "), { chats: r.chats });
+              return speakMessages(r.name, r.messages);
+            });
+          };
+          return read(sl.contact ? { contact: sl.contact, max: 5 } : { max: 5 }).catch(hubErr("WhatsApp"));
+        }
         var msgs = A.parseWhatsAppExport(get("lastChat", ""));
-        if (!msgs.length) return reply("WhatsApp chat padhne ke liye: chat kholo, ⋮, More, Export chat, Without media, phir Jayvis 4U chuniye. Ya messages copy karke Jayvis 4U mein 'Chat paste' karein.");
+        if (!msgs.length) return Promise.resolve(notConnected("WhatsApp"));
         var pick = sl.contact ? msgs.filter(function (m) { return m.from.toLowerCase().indexOf(sl.contact) >= 0; }) : msgs;
-        if (!pick.length) pick = msgs;
-        var last = pick.slice(-5);
-        return reply("Last " + last.length + " messages: " + last.map(function (m) { return m.from + " ne kaha: " + m.text; }).join(". "), { messages: last });
+        return Promise.resolve(speakMessages("", (pick.length ? pick : msgs).slice(-5)));
       }
       if (sl.openOnly) {
-        return reply("WhatsApp kholne ke liye neeche 'WhatsApp kholo' dabaiye. Kisi ko message bhejna ho to boliye, jaise: Anjali ko WhatsApp karo ki kal class hai.",
-          { showLink: "https://wa.me/", link: "https://wa.me/" });
+        return Promise.resolve(reply("WhatsApp kholne ke liye neeche 'WhatsApp kholo' dabaiye. Kisi ko message bhejna ho to boliye, jaise: Anjali ko WhatsApp karo ki kal class hai.",
+          { showLink: "https://wa.me/", link: "https://wa.me/" }));
       }
       if (!sl.message) {
         pending = { kind: "whatsapp.need_text", summary: "", contact: sl.contact };
-        return reply((sl.contact ? A.title(sl.contact) + " ko " : "") + "kya message bhejna hai?", { pending: { kind: "whatsapp.need_text" } });
+        return Promise.resolve(reply((sl.contact ? A.title(sl.contact) + " ko " : "") + "kya message bhejna hai?", { pending: { kind: "whatsapp.need_text" } }));
       }
-      var c = contact(sl.contact);
-      var link = A.whatsappLink(c && c.phone, sl.message);
-      var who = sl.contact ? A.title(sl.contact) : "jis chat ko aap chunengi";
-      if (sl.contact && !(c && c.phone)) {
-        // not saved in Settings: still prepare wa.me/?text=... so she can pick the chat in WhatsApp right away
-        var nm = A.title(sl.contact);
-        return ask("whatsapp.send", "WhatsApp " + nm + " ke liye: \"" + sl.message + "\". " + nm + " ka number Settings mein saved nahi hai, isliye WhatsApp khulne par " + nm + " ki chat aap chun lijiye. WhatsApp khol doon? Send aap dabaengi.", function () {
-          return Promise.resolve(reply("WhatsApp khul raha hai, message bhara hua hai. " + nm + " ki chat chuniye aur Send dabaiye.", { open: link }));
-        }, { draft: { to: who, body: sl.message }, link: link, showLink: link, unsavedContact: sl.contact });
+      if (live && sl.contact) {
+        var prepare = function (q) {
+          return backend.call("wa.prepare", Object.assign({ message: sl.message }, q)).then(function (d) {
+            if (d.ok === false) {
+              if (d.needChoice) return offerChoices("Kis " + A.title(sl.contact) + " ko bhejun?", d.candidates, function (c) { return prepare({ jid: c.waJid || c.phone + "@s.whatsapp.net" }); });
+              return reply("\"" + A.title(sl.contact) + "\" naam ka contact aapke WhatsApp mein nahi mila. Poora naam ya number boliye.");
+            }
+            return askDraft(d, "Bhej doon?", "WhatsApp message bhej diya.");
+          });
+        };
+        return prepare({ contact: sl.contact }).catch(hubErr("WhatsApp"));
       }
-      return ask("whatsapp.send", "WhatsApp " + who + " ke liye: \"" + sl.message + "\". WhatsApp khol doon? Send aap dabaengi.", function () {
-        return Promise.resolve(reply("WhatsApp khul raha hai, message bhara hua hai. Send button aap dabaiye.", { open: link }));
-      }, { draft: { to: who, body: sl.message }, link: link });
+      // not connected: open WhatsApp with the text filled in; she picks the chat and taps Send
+      var link = A.whatsappLink(/\d{10}/.test(sl.contact || "") ? sl.contact : "", sl.message);
+      var nm = sl.contact ? A.title(sl.contact) : "jis chat ko aap chunengi";
+      return Promise.resolve(ask("whatsapp.send", "WhatsApp " + nm + " ke liye: \"" + sl.message + "\". WhatsApp khol doon? Chat chunkar Send aap dabaengi.", function () {
+        return Promise.resolve(reply("WhatsApp khul raha hai, message bhara hua hai. Chat chuniye aur Send dabaiye.", { open: link }));
+      }, { draft: { to: nm, body: sl.message }, link: link }));
     }
 
     // ---- Drive --------------------------------------------------------------
-    function findOne(q) {
-      return backend.call("drive.find", { query: q, max: 5 }).then(function (list) { files = list || []; return files[0] || null; });
+    function listFiles(list, empty) {
+      files = list || [];
+      if (!files.length) return reply(empty);
+      return reply(files.length + " file mili: " + files.slice(0, 5).map(function (f, i) { return (i + 1) + ". " + f.name; }).join(". "),
+                   { files: files, showLink: files[0].url || null });
     }
     function drive(p) {
       if (!backend) return Promise.resolve(needBackend("Drive files dhoondh"));
+      if (!svc("drive")) return Promise.resolve(notConnected("Google Drive"));
       var sl = p.slots;
+      if (p.intent === "drive.recent") return backend.call("drive.recent", { max: 5 }).then(function (l) { return listFiles(l, "Drive khaali lag rahi hai."); }).catch(hubErr("Google Drive"));
       if (p.intent === "drive.find") {
         if (!sl.query) return Promise.resolve(reply("Kaunsi file dhoondhni hai?"));
-        return backend.call("drive.find", { query: sl.query, max: 5 }).then(function (list) {
-          files = list || [];
-          if (!files.length) return reply("\"" + sl.query + "\" naam ki koi file nahi mili.");
-          return reply(files.length + " file mili: " + files.slice(0, 3).map(function (f, i) { return (i + 1) + ". " + f.name; }).join(". "), { files: files, open: null });
-        });
+        return backend.call("drive.find", { query: sl.query, max: 5 }).then(function (l) { return listFiles(l, "\"" + sl.query + "\" naam ki koi file nahi mili."); }).catch(hubErr("Google Drive"));
       }
       if (p.intent === "drive.rename") {
         if (!sl.from || !sl.to) return Promise.resolve(reply("Aise boliye: Genetics notes ka naam Genetics final rakho."));
-        return findOne(sl.from).then(function (f) {
-          if (!f) return reply("\"" + sl.from + "\" file nahi mili.");
-          return ask("drive.rename", "\"" + f.name + "\" ka naam \"" + sl.to + "\" kar doon?", function () {
-            return backend.call("drive.rename", { id: f.id, name: sl.to, confirm: "YES" }).then(function () { return reply("Naam badal diya: " + sl.to + "."); });
-          });
-        });
+        return backend.call("drive.prepareRename", { from: sl.from, to: sl.to }).then(function (d) {
+          if (d.ok === false) return reply("\"" + sl.from + "\" file nahi mili.");
+          return askDraft(d, "Kar doon?", "Naam badal diya: " + sl.to + ".");
+        }).catch(hubErr("Google Drive"));
       }
       if (p.intent === "drive.share") {
-        var c = contact(sl.to);
         if (!sl.file) return Promise.resolve(reply("Kaunsi file share karni hai?"));
-        if (!c || !c.email) return Promise.resolve(reply((sl.to ? A.title(sl.to) + " ka" : "Jinke saath share karna hai unka") + " email Settings > Contacts mein add kijiye, phir dobara boliye."));
-        return findOne(sl.file).then(function (f) {
-          if (!f) return reply("\"" + sl.file + "\" file nahi mili.");
-          return ask("drive.share", "\"" + f.name + "\" " + c.email + " ke saath " + (sl.role === "writer" ? "edit" : "view") + " access mein share karun?", function () {
-            return backend.call("drive.share", { id: f.id, email: c.email, role: sl.role, confirm: "YES" }).then(function () { return reply("Share kar diya " + c.email + " ke saath."); });
+        if (!sl.to) return Promise.resolve(reply("Kiske saath share karni hai?"));
+        var share = function (to) {
+          return backend.call("drive.prepareShare", { file: sl.file, to: to, role: sl.role }).then(function (d) {
+            if (d.ok === false) {
+              if (d.needChoice) return offerChoices("Kis " + A.title(sl.to) + " ke saath?", d.candidates, function (c) { return share(c.email); });
+              if (d.notFound) return reply("\"" + sl.file + "\" file nahi mili.");
+              return reply(A.title(sl.to) + " ka email aapke Google contacts mein nahi mila. Email address boliye.");
+            }
+            return askDraft(d, "Share karun?", "Share kar diya.");
           });
-        });
+        };
+        return share(sl.to).catch(hubErr("Google Drive"));
       }
-      if (p.intent === "drive.slides") {
-        if (!sl.source) return Promise.resolve(reply("Kis lecture se slides banani hain? Jaise: Genetics lecture se slides banao."));
-        return findOne(sl.source).then(function (f) {
-          if (!f) return reply("\"" + sl.source + "\" lecture file nahi mili.");
-          return ask("drive.slides", "\"" + f.name + "\" se nayi Google Slides banaun? Purani file nahi badlegi.", function () {
-            return backend.call("drive.slides", { id: f.id, confirm: "YES" }).then(function (r) { return reply("Slides ban gayi: " + r.name + ". Khol rahi hoon.", { open: r.url }); });
-          });
-        });
-      }
+      if (p.intent === "drive.slides") return Promise.resolve(reply("Lecture se slides banana abhi hub mein nahi hai. Aap 'ppt' boliye to Claude mein bana dungi."));
       return Promise.resolve(reply("Ye Drive wala kaam samajh nahi aaya."));
+    }
+
+    // ---- Photos / YouTube ------------------------------------------------------
+    function photos(p) {
+      if (!backend) return Promise.resolve(needBackend("Google Photos khol"));
+      if (!svc("photos")) return Promise.resolve(notConnected("Google Photos"));
+      if (p.intent === "photos.picked") {
+        return backend.call("photos.picked", {}).then(function (r) {
+          if (!r.ready) return reply("Abhi photos chuni nahi gayi. Google Photos mein photos chunkar Done dabaiye, phir boliye: chuni hui photos.");
+          return reply(r.items.length + " photos mil gayi: " + r.items.slice(0, 5).map(function (x) { return x.name; }).join(", ") + ".", { photos: r.items });
+        }).catch(hubErr("Google Photos"));
+      }
+      return backend.call("photos.pick", {}).then(function (r) {
+        lastPicker = r.sessionId;
+        return reply("Google Photos khul raha hai. Photos chuniye aur Done dabaiye, phir boliye: chuni hui photos.", { open: r.pickerUri });
+      }).catch(hubErr("Google Photos"));
+    }
+    function youtube(p) {
+      if (!backend) return Promise.resolve(needBackend("YouTube dekh"));
+      if (!svc("youtube")) return Promise.resolve(notConnected("YouTube"));
+      var sl = p.slots;
+      var action = p.intent === "youtube.liked" ? "youtube.liked" : p.intent === "youtube.subs" ? "youtube.subs" : "youtube.search";
+      if (action === "youtube.search" && !sl.query) return Promise.resolve(reply("YouTube par kya dhoondhun?"));
+      return backend.call(action, { query: sl.query, max: 5 }).then(function (list) {
+        if (!list.length) return reply("YouTube par kuch nahi mila.");
+        return reply(list.slice(0, 5).map(function (v, i) { return (i + 1) + ". " + v.title + (v.channel ? " (" + v.channel + ")" : ""); }).join(". "),
+                     { videos: list, showLink: list[0].url });
+      }).catch(hubErr("YouTube"));
     }
 
     // ---- LinkedIn / Groww -------------------------------------------------------
     function linkedin(p) {
       var text = A.linkedinDraft(p.slots.topic);
+      if (backend && svc("linkedin")) {
+        return backend.call("linkedin.prepare", { text: text }).then(function (d) {
+          return askDraft(d, "Post kar doon?", "LinkedIn par post ho gaya.");
+        }).catch(hubErr("LinkedIn"));
+      }
       var link = A.linkedinLink(text);
-      return ask("linkedin.draft", "LinkedIn post ka draft: \"" + text.split("\n")[0] + "\" (poora screen par hai). LinkedIn mein khol doon? Post aap dabaengi.",
+      return Promise.resolve(ask("linkedin.draft", "LinkedIn post ka draft: \"" + text.split("\n")[0] + "\" (poora screen par hai). LinkedIn mein khol doon? Post aap dabaengi.",
         function () { return Promise.resolve(reply("LinkedIn khul raha hai, text bhara hua hai. Check karke Post dabaiye.", { open: link })); },
-        { draft: { body: text }, link: link });
+        { draft: { body: text }, link: link }));
     }
     function groww(p) {
       var sl = p.slots, plat = deps.platform || "other";
@@ -284,6 +386,35 @@
       if (!p || !p.run) return Promise.resolve(reply("Abhi confirm karne ke liye kuch nahi hai."));
       return Promise.resolve(p.run()).catch(function (e) { return reply("Nahi ho paaya: " + e.message, { error: true }); });
     }
+    function dropPending() {
+      var p = pending; pending = null;
+      if (p && p.draftId && backend) Promise.resolve(backend.call("draft.cancel", { draftId: p.draftId })).catch(function () {});
+      return p;
+    }
+    function withTimeout(promise, ms) {
+      return new Promise(function (res, rej) {
+        var t = setTimeout(function () { rej(new Error("timeout")); }, ms);
+        Promise.resolve(promise).then(function (v) { clearTimeout(t); res(v); }, function (e) { clearTimeout(t); rej(e); });
+      });
+    }
+
+    // Rules first for yes / no / stop / repeat (instant, offline, and the only way to say YES).
+    // Everything else goes to the hub's model, which knows her contacts and natural phrasing;
+    // if it is slow or unsure, the offline rules decide.
+    var RULE_ONLY = /^(confirm\.|system\.|voice\.)/;
+    function decide(raw) {
+      var p = I.parse(raw, { pending: !!(pending && pending.run) });
+      if (RULE_ONLY.test(p.intent) || !deps.understand) return Promise.resolve(p);
+      var choices = pending && pending.kind === "choose" ? pending.options.map(function (o) { return o.name; }) : [];
+      return withTimeout(deps.understand(raw, { pending: !!(pending && pending.run), choices: choices }), 5000).then(function (u) {
+        if (!u || !u.intent) return p;
+        if (u.intent === "ask.open" && p.intent !== "ask.open") return p;
+        var slots = Object.assign({}, u.slots || {});
+        if (u.intent === "ask.open" && !slots.question) slots.question = raw;
+        if (slots.contact) slots.contact = String(slots.contact).trim();
+        return { area: p.area, intent: u.intent, slots: slots, heardAs: u.heardAs || null, via: "model" };
+      }).catch(function () { return p; });
+    }
 
     function handle(text, opts) {
       opts = opts || {};
@@ -293,20 +424,36 @@
       if (pending && pending.kind === "whatsapp.need_text") {
         var cn = pending.contact; pending = null;
         if (/^(cancel|nahi|rehne do|chhodo)\b/i.test(raw.trim())) return Promise.resolve(reply("Theek hai, cancel kar diya."));
-        return Promise.resolve(whatsapp({ intent: "whatsapp.send", slots: { contact: cn, message: raw.trim() } }));
+        return finish(whatsapp({ intent: "whatsapp.send", slots: { contact: cn, message: raw.trim() } }), { intent: "whatsapp.send", area: 4 });
       }
-      var p = I.parse(raw, { pending: !!pending });
-      var out;
-      if (p.intent === "confirm.yes") out = confirmYes();
-      else if (p.intent === "confirm.none") out = Promise.resolve(reply("Abhi confirm karne ke liye kuch nahi hai."));
-      else if (p.intent === "confirm.no") { pending = null; out = Promise.resolve(reply("Theek hai, nahi bheja. Cancel kar diya.")); }
-      else {
-        var dropped = pending ? "Pehla wala kaam cancel kar diya. " : "";
-        pending = null;
-        out = route(p).then(function (r) { if (dropped) r.say = dropped + r.say; return r; });
+      if (pending && pending.kind === "choose") {
+        var opt = chooseFrom(raw);
+        if (opt) { pending = null; return finish(opt.run(), { intent: "choose", area: 1 }); }
       }
+      return decide(raw).then(function (p) {
+        var out;
+        if (p.intent === "choose" && pending && pending.kind === "choose") {
+          var o = pending.options[(+p.slots.index || 0) - 1];
+          if (o) { pending = null; out = o.run(); }
+          else out = Promise.resolve(reply("Number ya naam dobara boliye."));
+        }
+        else if (p.intent === "confirm.yes" && p.via === "model") out = Promise.resolve(reply("Saaf boliye: haan ya nahi."));   // only a clear yes sends
+        else if (p.intent === "confirm.yes") out = confirmYes();
+        else if (p.intent === "confirm.none") out = Promise.resolve(reply("Abhi confirm karne ke liye kuch nahi hai."));
+        else if (p.intent === "confirm.no") { dropPending(); out = Promise.resolve(reply("Theek hai, nahi bheja. Cancel kar diya.")); }
+        else {
+          var dropped = pending ? "Pehla wala kaam cancel kar diya. " : "";
+          dropPending();
+          out = Promise.resolve(route(p)).then(function (r) { if (dropped) r.say = dropped + r.say; return r; });
+        }
+        return finish(out, p);
+      });
+    }
+    function finish(out, p) {
       return Promise.resolve(out).then(function (r) {
         r.intent = p.intent; r.area = p.area;
+        if (p.heardAs) r.heardAs = p.heardAs;
+        if (p.via) r.via = p.via;
         if (p.intent !== "system.repeat" && p.intent !== "system.stop" && r.say) {
           var extra = {};
           if (r.showLink) extra.showLink = r.showLink;
@@ -325,12 +472,15 @@
         }
         return schedule(p);
       }
-      if (k === "mail") return Promise.resolve(mail(p));
-      if (k === "whatsapp") return Promise.resolve(whatsapp(p));
+      if (k === "mail") return mail(p);
+      if (k === "whatsapp") return whatsapp(p);
       if (k === "drive") return drive(p);
-      if (k === "linkedin") return Promise.resolve(linkedin(p));
+      if (k === "photos") return photos(p);
+      if (k === "youtube") return youtube(p);
+      if (k === "linkedin") return linkedin(p);
       if (k === "groww") return Promise.resolve(groww(p));
       if (k === "ask") return askOpen(p);
+      if (p.intent === "choose") return Promise.resolve(reply("Abhi chunne ke liye kuch nahi hai."));
       if (p.intent === "voice.set") { storage.set("voiceGender", p.slots.gender === "next" ? (get("voiceGender", "male") === "male" ? "female" : "male") : p.slots.gender); return Promise.resolve(reply("Theek hai, awaaz badal di.", { voiceChanged: true })); }
       if (p.intent === "voice.lang") { storage.set("lang", p.slots.lang); return Promise.resolve(reply("Theek hai.", { langChanged: p.slots.lang })); }
       if (p.intent === "system.stop") return Promise.resolve(reply("", { stop: true }));
@@ -345,8 +495,13 @@
     return {
       handle: handle,
       confirm: function () { return confirmYes(); },                         // the Confirm button
-      cancel: function () { pending = null; return reply("Cancel kar diya."); },
+      cancel: function () { dropPending(); return reply("Cancel kar diya."); },
       alt: function () { var p = pending; pending = null; return p && p.alt ? p.alt() : Promise.resolve(reply("")); },
+      choose: function (i) {                                                // tapping a name in the list
+        if (!pending || pending.kind !== "choose" || !pending.options[i]) return Promise.resolve(reply("Abhi chunne ke liye kuch nahi hai."));
+        var o = pending.options[i]; pending = null;
+        return finish(o.run(), { intent: "choose", area: 1 });
+      },
       get pending() { return pending ? { kind: pending.kind, summary: pending.summary } : null; }
     };
   }
