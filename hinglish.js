@@ -17,7 +17,11 @@
     "ग्रो":"groww","ग्रोव":"groww","रूम":"room","नेक्स्ट":"next","शेड्यूल":"schedule","टाइमटेबल":"timetable","रिप्लाई":"reply",
     "मैसेज":"message","पोस्ट":"post","शेयर":"share","सेंड":"send","हाँ":"haan","हां":"haan","नहीं":"nahi","है":"hai",
     "क्या":"kya","कब":"kab","में":"mein","मैं":"main","कल":"kal","आज":"aaj","को":"ko","की":"ki","का":"ka","के":"ke",
-    "मेरी":"meri","मेरा":"mera","मेरे":"mere","करो":"karo","कर":"kar","दो":"do","भेजो":"bhejo","भेज":"bhej" };
+    "मेरी":"meri","मेरा":"mera","मेरे":"mere","करो":"karo","कर":"kar","दो":"do","भेजो":"bhejo","भेज":"bhej",
+    "पीडीएफ":"pdf","नोट्स":"notes","नोट":"note","डाउट":"doubt","डाऊट":"doubt","प्रिया":"priya","अंजलि":"anjali","रिया":"riya","राहुल":"rahul",
+    "बोलो":"bolo","बोल":"bol","लिखो":"likho","दिखाओ":"dikhao","खोलो":"kholo","रुको":"ruko","फिर":"phir","कोई":"koi","नया":"naya","नए":"naye",
+    "आया":"aaya","कितने":"kitne","बजे":"baje","अगला":"agla","बताओ":"batao","पढ़ो":"padho","सुनो":"suno","चुप":"chup",
+    "टेक्स्ट":"text","चैट":"chat","पोर्टफोलियो":"portfolio","छुट्टी":"chhutti","मैसेजेस":"messages" };
 
   function translitWord(w) {
     if (WORDS[w]) return WORDS[w];
@@ -46,12 +50,39 @@
     return String(text || "").replace(/[\u0900-\u097F]+/g, translitWord);
   }
 
-  function clean(text) {
-    return transliterate(text).toLowerCase().replace(/[“”"]/g, '"').replace(/[’]/g, "'")
-      .replace(/[!?।]+/g, " ").replace(/\s+/g, " ").trim();
+  // Everyday shorthand, typos and casual spellings -> one standard word, so the rules
+  // in intents.js only need to know the standard forms.
+  var SHORT = [
+    [/\b(?:whats\s*app|wats\s*app|watsapp|watsap|whastapp|whatsap|whatsaap|whtsapp|whtsap|wtsp|whatsupp|whatapp|wp)\b/g, "whatsapp"],
+    [/\b(?:msgs?|mesg|mesage|messge|messag|massage|messege|mesej)\b/g, "message"],
+    [/\btxt\b/g, "text"],
+    [/\b(?:e-mails?|emial|emali)\b/g, function (m) { return /s$/.test(m) ? "emails" : "email"; }],
+    [/\b(?:plz|pls|plis|plzz|plsss)\b/g, "please"],
+    [/(^|\s)(?:n|&|\+)(?=\s|$)/g, "$1and"],
+    [/(^|\s)u(?=\s|$)/g, "$1you"],
+    [/(^|\s)r(?=\s|$)/g, "$1are"],
+    [/\bkardo\b/g, "kar do"], [/\bbhejdo\b/g, "bhej do"], [/\bbolde\b/g, "bol de"], [/\bboldo\b/g, "bol do"],
+    [/\bbhejde\b/g, "bhej de"], [/\bbata\s*do\b/g, "bata do"],
+    [/\b(?:linkdin|linked-in)\b/g, "linkedin"],
+    [/\btime\s*table\b/g, "timetable"],
+    [/\b(?:shedule|schedual|scedule)\b/g, "schedule"],
+    [/\b(?:klas|klass|claas)\b/g, "class"],
+    // Devanagari sound-by-sound leftovers
+    [/\bpeedeeeph?\b/g, "pdf"], [/\bnots\b/g, "notes"], [/\bdaut\b/g, "doubt"], [/\bkoee\b/g, "koi"],
+    [/\bkitane\b/g, "kitne"], [/\bchhuttee\b/g, "chhutti"]
+  ];
+  function normalize(t) {
+    t = String(t || "");
+    for (var i = 0; i < SHORT.length; i++) t = t.replace(SHORT[i][0], SHORT[i][1]);
+    return t.replace(/\s+/g, " ").trim();
   }
 
-  var api = { transliterate: transliterate, clean: clean };
+  function clean(text) {
+    return normalize(transliterate(text).toLowerCase().replace(/[“”"]/g, '"').replace(/[’]/g, "'")
+      .replace(/[!?।]+/g, " ").replace(/\s+/g, " ").trim());
+  }
+
+  var api = { transliterate: transliterate, clean: clean, normalize: normalize };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   root.JayvishHinglish = api;
 })(typeof window !== "undefined" ? window : globalThis);

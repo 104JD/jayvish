@@ -379,6 +379,10 @@
     show(text || "…", r.error ? "error" : "ok", (r.intent || "") + tier);
     showConfirm(r);
     openUrl(r.open);
+    if (!r.open && r.showLink) {   // show the button without opening anything by itself
+      openLink.href = r.showLink; openLink.classList.add("show");
+      openLink.textContent = /wa\.me|whatsapp/.test(r.showLink) ? "WhatsApp kholo" : "Kholo";
+    }
     if (r.voiceChanged) { var st = settings(); st.voice = store.get("voiceGender"); }
     if (r.langChanged) setLang(r.langChanged);
     if (r.stop) stopSpeaking();

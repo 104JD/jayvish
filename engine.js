@@ -26,6 +26,7 @@
     var backend = deps.backend || null;
     var faculty = deps.faculty || "ZJD";
     var pending = null;      // { kind, summary, run: () => Promise<reply> }
+    var lastSaid = null;     // last answer, for "phir se bolo / repeat"
     var cache = { week: null, at: 0, rooms: {} };
     var mails = [], lastMail = null, files = [];
 
@@ -174,6 +175,10 @@
         var last = pick.slice(-5);
         return reply("Last " + last.length + " messages: " + last.map(function (m) { return m.from + " ne kaha: " + m.text; }).join(". "), { messages: last });
       }
+      if (sl.openOnly) {
+        return reply("WhatsApp kholne ke liye neeche 'WhatsApp kholo' dabaiye. Kisi ko message bhejna ho to boliye, jaise: Anjali ko WhatsApp karo ki kal class hai.",
+          { showLink: "https://wa.me/", link: "https://wa.me/" });
+      }
       if (!sl.message) {
         pending = { kind: "whatsapp.need_text", summary: "", contact: sl.contact };
         return reply((sl.contact ? A.title(sl.contact) + " ko " : "") + "kya message bhejna hai?", { pending: { kind: "whatsapp.need_text" } });
@@ -181,6 +186,13 @@
       var c = contact(sl.contact);
       var link = A.whatsappLink(c && c.phone, sl.message);
       var who = sl.contact ? A.title(sl.contact) : "jis chat ko aap chunengi";
+      if (sl.contact && !(c && c.phone)) {
+        // not saved in Settings: still prepare wa.me/?text=... so she can pick the chat in WhatsApp right away
+        var nm = A.title(sl.contact);
+        return ask("whatsapp.send", "WhatsApp " + nm + " ke liye: \"" + sl.message + "\". " + nm + " ka number Settings mein saved nahi hai, isliye WhatsApp khulne par " + nm + " ki chat aap chun lijiye. WhatsApp khol doon? Send aap dabaengi.", function () {
+          return Promise.resolve(reply("WhatsApp khul raha hai, message bhara hua hai. " + nm + " ki chat chuniye aur Send dabaiye.", { open: link }));
+        }, { draft: { to: who, body: sl.message }, link: link, showLink: link, unsavedContact: sl.contact });
+      }
       return ask("whatsapp.send", "WhatsApp " + who + " ke liye: \"" + sl.message + "\". WhatsApp khol doon? Send aap dabaengi.", function () {
         return Promise.resolve(reply("WhatsApp khul raha hai, message bhara hua hai. Send button aap dabaiye.", { open: link }));
       }, { draft: { to: who, body: sl.message }, link: link });
@@ -293,7 +305,15 @@
         pending = null;
         out = route(p).then(function (r) { if (dropped) r.say = dropped + r.say; return r; });
       }
-      return Promise.resolve(out).then(function (r) { r.intent = p.intent; r.area = p.area; return r; });
+      return Promise.resolve(out).then(function (r) {
+        r.intent = p.intent; r.area = p.area;
+        if (p.intent !== "system.repeat" && p.intent !== "system.stop" && r.say) {
+          var extra = {};
+          if (r.showLink) extra.showLink = r.showLink;
+          lastSaid = { say: r.say, extra: extra };
+        }
+        return r;
+      });
     }
 
     function route(p) {
@@ -314,6 +334,10 @@
       if (p.intent === "voice.set") { storage.set("voiceGender", p.slots.gender === "next" ? (get("voiceGender", "male") === "male" ? "female" : "male") : p.slots.gender); return Promise.resolve(reply("Theek hai, awaaz badal di.", { voiceChanged: true })); }
       if (p.intent === "voice.lang") { storage.set("lang", p.slots.lang); return Promise.resolve(reply("Theek hai.", { langChanged: p.slots.lang })); }
       if (p.intent === "system.stop") return Promise.resolve(reply("", { stop: true }));
+      if (p.intent === "system.repeat") {
+        if (!lastSaid) return Promise.resolve(reply("Abhi dobara sunane ke liye kuch nahi hai."));
+        return Promise.resolve(reply(lastSaid.say, Object.assign({}, lastSaid.extra, { repeat: true })));
+      }
       if (p.intent === "system.help") return Promise.resolve(reply(HELP));
       return Promise.resolve(reply("Samajh nahi aaya, dobara boliye."));
     }
