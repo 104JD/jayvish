@@ -1,0 +1,13 @@
+.gradle/
+.kotlin/
+build/
+app/build/
+local.properties
+keystore/
+*.jks
+*.keystore
+*.properties.secret
+
+apk/
+tools/
+app/src/main/assets/model-en-in/
